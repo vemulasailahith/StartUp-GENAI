@@ -1,0 +1,348 @@
+import json
+import logging
+import re
+import time
+from typing import Any, TypeVar
+
+import httpx
+from pydantic import BaseModel, ValidationError
+
+from app.core.config import get_settings
+from app.schemas.analysis import IdeaAnalysisContent
+from app.schemas.project import ProjectResponse
+
+logger = logging.getLogger("startupgen.ai")
+
+T = TypeVar("T", bound=BaseModel)
+
+_THINK_BLOCK_RE = re.compile(r"<think>.*?</think>", re.IGNORECASE | re.DOTALL)
+_CODE_FENCE_RE = re.compile(r"^\s*```(?:json)?\s*(.*?)\s*```\s*$", re.DOTALL)
+_TRANSIENT_STATUS_CODES: frozenset[int] = frozenset({429, 502, 503, 504})
+_PLACEHOLDER_KEY_MARKERS = (
+    "your-",
+    "replace-",
+    "changeme",
+    "change-me",
+    "placeholder",
+    "hf_xxx",
+)
+
+
+class AIServiceError(RuntimeError):
+    """Base error for sanitized AI service failures."""
+
+
+class AIConfigurationError(AIServiceError):
+    """Raised when AI provider credentials or settings are missing/invalid."""
+
+
+class AITimeoutError(AIServiceError):
+    """Raised when the AI provider request times out."""
+
+
+class AIRateLimitError(AIServiceError):
+    """Raised when the AI provider rate-limits requests."""
+
+
+class AIAuthenticationError(AIServiceError):
+    """Raised when the AI provider rejects authentication credentials."""
+
+
+class AIBillingError(AIServiceError):
+    """Raised when the AI provider requires billing or credits (HTTP 402)."""
+
+
+class AIUpstreamError(AIServiceError):
+    """Raised when the AI provider returns an unexpected error or is unreachable."""
+
+
+class AIMalformedResponseError(AIServiceError):
+    """Raised when the AI provider returns invalid JSON or fails schema validation."""
+
+
+def _is_placeholder_api_key(api_key: str) -> bool:
+    lowered = api_key.strip().lower()
+    if not lowered:
+        return True
+    return any(
+        lowered.startswith(marker) or lowered == marker
+        for marker in _PLACEHOLDER_KEY_MARKERS
+    )
+
+
+def extract_json_object(raw_text: str) -> dict[str, Any]:
+    """Extract and parse a JSON object from model output.
+
+    Strips optional Qwen3 `<think>...</think>` blocks and markdown code fences
+    before decoding JSON.
+    """
+    if not isinstance(raw_text, str) or not raw_text.strip():
+        raise AIMalformedResponseError("AI response was empty.")
+
+    cleaned = _THINK_BLOCK_RE.sub("", raw_text).strip()
+    fence_match = _CODE_FENCE_RE.match(cleaned)
+    if fence_match:
+        cleaned = fence_match.group(1).strip()
+
+    try:
+        parsed = json.loads(cleaned)
+    except json.JSONDecodeError:
+        start = cleaned.find("{")
+        end = cleaned.rfind("}")
+        if start == -1 or end == -1 or end <= start:
+            raise AIMalformedResponseError(
+                "AI response did not contain valid JSON."
+            ) from None
+        try:
+            parsed = json.loads(cleaned[start : end + 1])
+        except json.JSONDecodeError as exc:
+            raise AIMalformedResponseError(
+                "AI response did not contain valid JSON."
+            ) from exc
+
+    if not isinstance(parsed, dict):
+        raise AIMalformedResponseError(
+            "AI response JSON must be an object."
+        )
+    return parsed
+
+
+def build_idea_analysis_prompts(project: ProjectResponse) -> tuple[str, str]:
+    """Build system and user prompts for structured startup idea analysis."""
+    system_prompt = (
+        "You are a senior startup strategist. Analyze the provided startup idea "
+        "objectively and return ONLY a single valid JSON object with no extra text "
+        "or markdown fences. Do NOT invent market statistics, citations, or "
+        "competitor claims. Ground your analysis in the provided inputs.\n\n"
+        "Required JSON keys:\n"
+        '- "executive_summary": string (concise overview, max 2000 chars)\n'
+        '- "problem_statement": string (core problem addressed)\n'
+        '- "proposed_solution": string (how the idea solves it)\n'
+        '- "target_audience": string (specific customer segments)\n'
+        '- "value_proposition": string (clear differentiation and benefit)\n'
+        '- "strengths": array of 1-10 concise strings\n'
+        '- "risks_and_challenges": array of 1-10 concise strings\n'
+        '- "key_assumptions": array of 1-10 concise strings to validate\n'
+        '- "recommended_next_steps": array of 1-10 concrete action strings\n'
+        '- "feasibility_score": integer from 0 to 100'
+    )
+    user_prompt = (
+        "Analyze this startup project:\n"
+        f"- Title: {project.title}\n"
+        f"- Description: {project.description}\n"
+        f"- Industry: {project.industry}\n"
+        f"- Target Location: {project.target_location}\n"
+        f"- Target Customers: {project.target_customers}\n"
+        f"- Initial Budget: {project.initial_budget} {project.currency}\n"
+    )
+    return system_prompt, user_prompt
+
+
+class AIService:
+    """Reusable client for Hugging Face OpenAI-compatible Inference Providers."""
+
+    def _get_validated_config(self) -> tuple[str, str, str, float, int, int]:
+        settings = get_settings()
+        api_key = settings.huggingface_api_key.strip()
+        if _is_placeholder_api_key(api_key):
+            raise AIConfigurationError("AI service is not configured.")
+
+        model_id = settings.huggingface_model_id.strip()
+        if not model_id:
+            raise AIConfigurationError("AI model ID is not configured.")
+
+        base_url = settings.huggingface_base_url.strip().rstrip("/")
+        if not base_url.startswith(("https://", "http://")):
+            raise AIConfigurationError("AI base URL is not properly configured.")
+
+        return (
+            api_key,
+            model_id,
+            base_url,
+            settings.huggingface_timeout_seconds,
+            settings.huggingface_max_retries,
+            settings.huggingface_max_tokens,
+        )
+
+    def _request_completion(
+        self,
+        *,
+        url: str,
+        api_key: str,
+        payload: dict[str, Any],
+        timeout_seconds: float,
+        max_retries: int,
+    ) -> dict[str, Any]:
+        headers = {
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+        }
+
+        with httpx.Client(timeout=timeout_seconds) as client:
+            for attempt in range(max_retries + 1):
+                try:
+                    response = client.post(url, headers=headers, json=payload)
+                except httpx.TimeoutException as exc:
+                    logger.warning(
+                        "AI provider request timed out (error_type=%s).",
+                        type(exc).__name__,
+                    )
+                    raise AITimeoutError(
+                        "AI provider request timed out."
+                    ) from exc
+                except httpx.HTTPError as exc:
+                    logger.warning(
+                        "AI provider transport error (error_type=%s).",
+                        type(exc).__name__,
+                    )
+                    raise AIUpstreamError(
+                        "Failed to communicate with AI provider."
+                    ) from exc
+
+                status_code = response.status_code
+                if status_code in (401, 403):
+                    logger.warning(
+                        "AI provider rejected authentication (status=%d).",
+                        status_code,
+                    )
+                    raise AIAuthenticationError(
+                        "AI provider authentication failed."
+                    )
+
+                if status_code == 402:
+                    logger.warning(
+                        "AI provider requires billing or credits (status=402)."
+                    )
+                    raise AIBillingError(
+                        "AI provider credits exhausted or billing required."
+                    )
+
+                if status_code in _TRANSIENT_STATUS_CODES:
+                    if attempt < max_retries:
+                        delay = min(0.5 * (2**attempt), 2.0)
+                        logger.warning(
+                            "AI provider transient status %d; retrying (%d/%d).",
+                            status_code,
+                            attempt + 1,
+                            max_retries,
+                        )
+                        time.sleep(delay)
+                        continue
+                    if status_code == 429:
+                        raise AIRateLimitError(
+                            "AI provider rate limit exceeded. Please try again shortly."
+                        )
+                    raise AIUpstreamError(
+                        "AI provider is temporarily unavailable."
+                    )
+
+                if status_code >= 400:
+                    logger.warning(
+                        "AI provider returned error status %d.",
+                        status_code,
+                    )
+                    raise AIUpstreamError("AI provider request failed.")
+
+                try:
+                    data = response.json()
+                except ValueError as exc:
+                    raise AIMalformedResponseError(
+                        "AI provider returned invalid JSON envelope."
+                    ) from exc
+
+                if not isinstance(data, dict):
+                    raise AIMalformedResponseError(
+                        "AI provider returned an unexpected response format."
+                    )
+                return data
+
+        raise AIUpstreamError("AI provider request failed.")
+
+    def _extract_message_text(self, envelope: dict[str, Any]) -> str:
+        choices = envelope.get("choices")
+        if not isinstance(choices, list) or not choices:
+            raise AIMalformedResponseError("AI response contained no choices.")
+        message = choices[0].get("message") if isinstance(choices[0], dict) else None
+        content = message.get("content") if isinstance(message, dict) else None
+
+        if isinstance(content, str):
+            return content
+        if isinstance(content, list):
+            parts = [
+                part.get("text", "")
+                for part in content
+                if isinstance(part, dict) and isinstance(part.get("text"), str)
+            ]
+            combined = "".join(parts).strip()
+            if combined:
+                return combined
+        raise AIMalformedResponseError("AI response contained no text content.")
+
+    def generate_structured_json(
+        self,
+        *,
+        system_prompt: str,
+        user_prompt: str,
+        schema: type[T],
+        temperature: float = 0.3,
+        max_tokens: int | None = None,
+    ) -> tuple[T, str]:
+        """Generate and validate structured JSON output against a Pydantic schema."""
+        (
+            api_key,
+            model_id,
+            base_url,
+            timeout_seconds,
+            max_retries,
+            default_max_tokens,
+        ) = self._get_validated_config()
+
+        payload: dict[str, Any] = {
+            "model": model_id,
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+            "temperature": temperature,
+            "max_tokens": (
+                default_max_tokens if max_tokens is None else max_tokens
+            ),
+        }
+
+        envelope = self._request_completion(
+            url=f"{base_url}/chat/completions",
+            api_key=api_key,
+            payload=payload,
+            timeout_seconds=timeout_seconds,
+            max_retries=max_retries,
+        )
+        raw_text = self._extract_message_text(envelope)
+        parsed_dict = extract_json_object(raw_text)
+
+        try:
+            validated = schema.model_validate(parsed_dict)
+        except ValidationError as exc:
+            logger.warning(
+                "AI response failed schema validation (errors=%d).",
+                len(exc.errors()),
+            )
+            raise AIMalformedResponseError(
+                "AI response did not match the expected structure."
+            ) from exc
+
+        return validated, model_id
+
+
+ai_service = AIService()
+
+
+def generate_idea_analysis(
+    project: ProjectResponse,
+) -> tuple[IdeaAnalysisContent, str]:
+    """Generate a validated structured analysis for a startup project."""
+    system_prompt, user_prompt = build_idea_analysis_prompts(project)
+    return ai_service.generate_structured_json(
+        system_prompt=system_prompt,
+        user_prompt=user_prompt,
+        schema=IdeaAnalysisContent,
+    )

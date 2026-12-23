@@ -2,9 +2,9 @@
 
 Modular monolithic FastAPI backend for **StartupGen AI**, an AI-based startup idea validation and business plan generator.
 
-> **Current status:** Phase 5 complete (Startup Project Creation and CRUD APIs with strict owner isolation, pagination, filtering, and sorting).
+> **Current status:** Phase 6 complete (Hugging Face Inference Providers reusable AI service, structured idea analysis, and MongoDB report persistence).
 
-## Tech Stack (Phase 5)
+## Tech Stack (Phase 6)
 
 - Python 3.11+
 - FastAPI
@@ -28,6 +28,7 @@ backend/
 │   │   └── routes/
 │   │       ├── __init__.py
 │   │       ├── admin.py
+│   │       ├── analysis.py
 │   │       ├── auth.py
 │   │       ├── dashboard.py
 │   │       └── projects.py
@@ -40,15 +41,19 @@ backend/
 │   │   └── mongodb.py
 │   ├── schemas/
 │   │   ├── __init__.py
+│   │   ├── analysis.py
 │   │   ├── auth.py
 │   │   ├── dashboard.py
 │   │   └── project.py
 │   └── services/
 │       ├── __init__.py
+│       ├── ai_service.py
+│       ├── analysis_service.py
 │       ├── dashboard_service.py
 │       └── project_service.py
 ├── tests/
 │   ├── __init__.py
+│   ├── test_analysis.py
 │   ├── test_auth.py
 │   ├── test_dashboard.py
 │   ├── test_health.py
@@ -82,7 +87,7 @@ From the `backend/` directory:
 uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-## Endpoints (Phase 5)
+## Endpoints (Phase 6)
 
 - `GET /health` — Service liveness check (returns HTTP 200 even if MongoDB is disconnected)
 - `GET /ready` — Service readiness check (HTTP 200 when MongoDB ping succeeds, HTTP 503 otherwise)
@@ -96,6 +101,8 @@ uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 - `GET /api/v1/projects/{project_id}` — Get one owned project by ID
 - `PATCH /api/v1/projects/{project_id}` — Partially update an owned project and refresh `updated_at`
 - `DELETE /api/v1/projects/{project_id}` — Delete an owned project by ID (`204`)
+- `POST /api/v1/analysis/{project_id}` — Generate and save an AI startup idea analysis report for an owned project (`201`)
+- `GET /api/v1/analysis/{project_id}` — Retrieve the latest saved AI idea analysis report for an owned project (`200`)
 - `GET /docs` — Swagger UI interactive API documentation
 - `GET /redoc` — ReDoc API documentation
 - `GET /openapi.json` — OpenAPI JSON schema

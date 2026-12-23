@@ -51,9 +51,15 @@ class Settings(BaseSettings):
     jwt_algorithm: str = Field(default="HS256")
     access_token_expire_minutes: int = Field(default=60, ge=1)
 
-    # AI Inference (configured in Phase 5)
+    # AI Inference (Hugging Face Router API — Phase 6)
     huggingface_api_key: str = Field(default="")
-    huggingface_model_id: str = Field(default="Qwen/Qwen3-8B")
+    huggingface_model_id: str = Field(default="Qwen/Qwen3.5-9B")
+    huggingface_base_url: str = Field(
+        default="https://router.huggingface.co/v1"
+    )
+    huggingface_timeout_seconds: float = Field(default=60.0, gt=0, le=300)
+    huggingface_max_retries: int = Field(default=2, ge=0, le=5)
+    huggingface_max_tokens: int = Field(default=1500, ge=100, le=8192)
 
     @property
     def cors_origins(self) -> list[str]:
