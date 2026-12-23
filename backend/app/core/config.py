@@ -39,9 +39,12 @@ class Settings(BaseSettings):
         default="http://localhost:3000,http://localhost:5173"
     )
 
-    # Database (configured in Phase 2 — not connected in Phase 1)
+    # Database (MongoDB Atlas — Phase 2)
     mongodb_uri: str = Field(default="")
-    mongodb_db_name: str = Field(default="startupgen_ai")
+    mongodb_database: str = Field(default="startupgen_ai")
+    mongodb_server_selection_timeout_ms: int = Field(default=5000, ge=100)
+    mongodb_connect_timeout_ms: int = Field(default=5000, ge=100)
+    mongodb_socket_timeout_ms: int = Field(default=10000, ge=100)
 
     # Authentication (configured in Phase 3)
     jwt_secret_key: str = Field(default="")

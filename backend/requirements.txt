@@ -3,5 +3,7 @@ uvicorn[standard]==0.32.1
 pydantic==2.10.4
 pydantic-settings==2.7.0
 python-dotenv==1.0.1
+pymongo==4.20.3
+dnspython==2.9.2
 httpx==0.28.1
 pytest==8.3.4

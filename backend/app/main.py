@@ -1,8 +1,16 @@
-from fastapi import FastAPI
+import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from app.core.config import get_settings
+from app.database.mongodb import mongodb
+
+logger = logging.getLogger("startupgen.app")
 
 
 class HealthResponse(BaseModel):
@@ -11,6 +19,35 @@ class HealthResponse(BaseModel):
     version: str
     environment: str
     api_prefix: str
+
+
+class ReadinessResponse(BaseModel):
+    status: str
+    database: str
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    """Manage application startup and shutdown lifecycle."""
+    settings = get_settings()
+    connected = mongodb.connect(
+        uri=settings.mongodb_uri,
+        database_name=settings.mongodb_database,
+        server_selection_timeout_ms=settings.mongodb_server_selection_timeout_ms,
+        connect_timeout_ms=settings.mongodb_connect_timeout_ms,
+        socket_timeout_ms=settings.mongodb_socket_timeout_ms,
+    )
+    if connected:
+        logger.info("Application started with MongoDB connected.")
+    else:
+        logger.warning(
+            "Application started in degraded mode (MongoDB unavailable)."
+        )
+    try:
+        yield
+    finally:
+        mongodb.close()
+        logger.info("Application shutdown complete.")
 
 
 def create_app() -> FastAPI:
@@ -25,6 +62,7 @@ def create_app() -> FastAPI:
         docs_url="/docs",
         redoc_url="/redoc",
         openapi_url="/openapi.json",
+        lifespan=lifespan,
     )
 
     application.add_middleware(
@@ -39,7 +77,7 @@ def create_app() -> FastAPI:
         "/health",
         response_model=HealthResponse,
         tags=["Health"],
-        summary="Service health check",
+        summary="Service liveness check",
     )
     def health_check() -> HealthResponse:
         return HealthResponse(
@@ -48,6 +86,29 @@ def create_app() -> FastAPI:
             version=settings.app_version,
             environment=settings.environment,
             api_prefix=settings.api_v1_prefix,
+        )
+
+    @application.get(
+        "/ready",
+        response_model=ReadinessResponse,
+        responses={
+            status.HTTP_503_SERVICE_UNAVAILABLE: {
+                "model": ReadinessResponse,
+                "description": "MongoDB is not configured or unavailable",
+            }
+        },
+        tags=["Health"],
+        summary="Service readiness check",
+    )
+    def readiness_check() -> ReadinessResponse | JSONResponse:
+        if mongodb.ping():
+            return ReadinessResponse(status="ready", database="connected")
+        return JSONResponse(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            content=ReadinessResponse(
+                status="not_ready",
+                database="unavailable",
+            ).model_dump(),
         )
 
     return application
