@@ -58,7 +58,7 @@ class Settings(BaseSettings):
     ai_max_tokens: int | None = Field(default=None, ge=100, le=8192)
 
     groq_api_key: str = Field(default="")
-    groq_model_id: str = Field(default="llama-3.3-70b-versatile")
+    groq_model_id: str = Field(default="openai/gpt-oss-20b")
     groq_base_url: str = Field(default="https://api.groq.com/openai/v1")
 
     ollama_base_url: str = Field(default="http://localhost:11434/v1")

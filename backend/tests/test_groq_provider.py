@@ -50,7 +50,7 @@ def _groq_settings(**overrides) -> Settings:
         "mongodb_uri": "",
         "mongodb_database": "startupgen_ai",
         "groq_api_key": TEST_GROQ_KEY,
-        "groq_model_id": "llama-3.3-70b-versatile",
+        "groq_model_id": "openai/gpt-oss-20b",
         "groq_base_url": "https://api.groq.com/openai/v1",
         "ai_timeout_seconds": 30.0,
         "ai_max_retries": 1,
@@ -130,11 +130,11 @@ def test_groq_calls_openai_compatible_endpoint_with_bearer_auth() -> None:
         )
 
     assert result.feasibility_score == 76
-    assert model_id == "llama-3.3-70b-versatile"
+    assert model_id == "openai/gpt-oss-20b"
     call_args = mock_client.post.call_args
     assert call_args.args[0] == "https://api.groq.com/openai/v1/chat/completions"
     assert call_args.kwargs["headers"]["Authorization"] == f"Bearer {TEST_GROQ_KEY}"
-    assert call_args.kwargs["json"]["model"] == "llama-3.3-70b-versatile"
+    assert call_args.kwargs["json"]["model"] == "openai/gpt-oss-20b"
     assert call_args.kwargs["json"]["max_tokens"] == 1200
 
 
@@ -301,6 +301,6 @@ def test_analysis_endpoint_persists_groq_model_id() -> None:
         )
 
     assert resp.status_code == 201
-    assert resp.json()["model_id"] == "llama-3.3-70b-versatile"
+    assert resp.json()["model_id"] == "openai/gpt-oss-20b"
     assert len(saved_reports) == 1
-    assert saved_reports[0]["model_id"] == "llama-3.3-70b-versatile"
+    assert saved_reports[0]["model_id"] == "openai/gpt-oss-20b"
