@@ -61,6 +61,13 @@ class Settings(BaseSettings):
     huggingface_max_retries: int = Field(default=2, ge=0, le=5)
     huggingface_max_tokens: int = Field(default=1500, ge=100, le=8192)
 
+    # External Web Research (Tavily REST API — Phase 8)
+    tavily_api_key: str = Field(default="")
+    tavily_base_url: str = Field(default="https://api.tavily.com")
+    tavily_max_results: int = Field(default=5, ge=1, le=10)
+    tavily_timeout_seconds: float = Field(default=20.0, gt=0, le=120)
+    tavily_search_depth: Literal["basic", "advanced"] = Field(default="basic")
+
     @property
     def cors_origins(self) -> list[str]:
         return [

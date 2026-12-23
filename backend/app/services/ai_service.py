@@ -9,8 +9,11 @@ from pydantic import BaseModel, ValidationError
 
 from app.core.config import get_settings
 from app.schemas.analysis import (
+    CompetitorAnalysisAIOutput,
     IdeaAnalysisContent,
     IdeaValidationContent,
+    MarketResearchAIOutput,
+    SourceReference,
     SwotAnalysisContent,
 )
 from app.schemas.project import ProjectResponse
@@ -415,6 +418,87 @@ def generate_idea_validation(
     )
 
 
+def _format_sources_context(sources: list[SourceReference]) -> str:
+    lines: list[str] = []
+    for idx, src in enumerate(sources, start=1):
+        lines.append(
+            f"[{idx}] Title: {src.title}\n"
+            f"    URL: {src.url}\n"
+            f"    Snippet: {src.snippet}"
+        )
+    return "\n".join(lines)
+
+
+def build_market_research_prompts(
+    project: ProjectResponse,
+    sources: list[SourceReference],
+) -> tuple[str, str]:
+    """Build grounded prompts for structured market research."""
+    system_prompt = (
+        "You are a startup market researcher. Produce a structured market research "
+        "synthesis grounded strictly in the provided project details and retrieved "
+        "web sources. Return ONLY a single valid JSON object with no extra text or "
+        "markdown fences.\n"
+        "STRICT RULES:\n"
+        "- Do NOT invent statistics, citations, URLs, or facts not present in the sources.\n"
+        "- Clearly separate retrieved facts from AI interpretations and assumptions.\n"
+        "- Every entry in `cited_source_urls` MUST be copied verbatim from the provided "
+        "source URLs.\n\n"
+        "Required JSON keys:\n"
+        '- "industry_overview": string\n'
+        '- "target_market_and_segments": array of 1-10 strings\n'
+        '- "customer_personas": array of 1-5 objects {"name", "description", "pain_points": [...], "goals": [...]}\n'
+        '- "market_trends": array of 1-10 strings\n'
+        '- "customer_needs": array of 1-10 strings\n'
+        '- "market_opportunities": array of 1-10 strings\n'
+        '- "preliminary_demand_assessment": string\n'
+        '- "market_entry_recommendations": array of 1-10 strings\n'
+        '- "retrieved_facts": array of 1-12 facts directly supported by the snippets\n'
+        '- "ai_interpretations": array of 1-12 analytical interpretations clearly marked as inferred\n'
+        '- "assumptions_and_limitations": array of 1-10 research limits/assumptions\n'
+        '- "cited_source_urls": array of URLs copied verbatim from the provided sources'
+    )
+    user_prompt = (
+        "Startup project:\n"
+        + _format_project_context(project)
+        + "\nRetrieved web sources (use ONLY these URLs):\n"
+        + _format_sources_context(sources)
+    )
+    return system_prompt, user_prompt
+
+
+def build_competitor_analysis_prompts(
+    project: ProjectResponse,
+    sources: list[SourceReference],
+) -> tuple[str, str]:
+    """Build grounded prompts for structured competitor analysis."""
+    system_prompt = (
+        "You are a competitive intelligence analyst. Analyze ONLY real competitors "
+        "evidenced in the provided retrieved web sources. Return ONLY a single valid "
+        "JSON object with no extra text or markdown fences.\n"
+        "STRICT RULES:\n"
+        "- NEVER invent competitor names, features, statistics, or URLs.\n"
+        "- Every competitor's `source_urls` array MUST contain at least one URL copied "
+        "verbatim from the provided sources supporting that competitor.\n"
+        "- Clearly separate retrieved facts from AI interpretations and assumptions.\n\n"
+        "Required JSON keys:\n"
+        '- "competitors": array of 1-10 objects {"name", "product_or_service", "target_customers", "main_features": [...], "strengths": [...], "weaknesses": [...], "source_urls": [...]}\n'
+        '- "competitive_comparison": string\n'
+        '- "differentiation_opportunities": array of 1-10 strings\n'
+        '- "recommendations": array of 1-10 strings\n'
+        '- "retrieved_facts": array of 1-12 facts directly supported by the snippets\n'
+        '- "ai_interpretations": array of 1-12 analytical interpretations\n'
+        '- "assumptions_and_limitations": array of 1-10 limitations/gaps'
+    )
+    user_prompt = (
+        "Startup project:\n"
+        + _format_project_context(project)
+        + "\nRetrieved web sources (cite ONLY these URLs verbatim):\n"
+        + _format_sources_context(sources)
+    )
+    return system_prompt, user_prompt
+
+
 def generate_swot_analysis(
     project: ProjectResponse,
 ) -> tuple[SwotAnalysisContent, str]:
@@ -424,4 +508,32 @@ def generate_swot_analysis(
         system_prompt=system_prompt,
         user_prompt=user_prompt,
         schema=SwotAnalysisContent,
+    )
+
+
+def generate_market_research(
+    project: ProjectResponse,
+    sources: list[SourceReference],
+) -> tuple[MarketResearchAIOutput, str]:
+    """Generate grounded structured market research from retrieved sources."""
+    system_prompt, user_prompt = build_market_research_prompts(project, sources)
+    return ai_service.generate_structured_json(
+        system_prompt=system_prompt,
+        user_prompt=user_prompt,
+        schema=MarketResearchAIOutput,
+        max_tokens=2000,
+    )
+
+
+def generate_competitor_analysis(
+    project: ProjectResponse,
+    sources: list[SourceReference],
+) -> tuple[CompetitorAnalysisAIOutput, str]:
+    """Generate grounded structured competitor analysis from retrieved sources."""
+    system_prompt, user_prompt = build_competitor_analysis_prompts(project, sources)
+    return ai_service.generate_structured_json(
+        system_prompt=system_prompt,
+        user_prompt=user_prompt,
+        schema=CompetitorAnalysisAIOutput,
+        max_tokens=2000,
     )

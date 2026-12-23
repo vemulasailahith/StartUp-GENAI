@@ -2,9 +2,9 @@
 
 Modular monolithic FastAPI backend for **StartupGen AI**, an AI-based startup idea validation and business plan generator.
 
-> **Current status:** Phase 7 complete (Idea Validation and SWOT Analysis endpoints reusing the Hugging Face AI service and MongoDB `reports` collection).
+> **Current status:** Phase 8 complete (Grounded Market Research and Competitor Analysis using Tavily REST API + Qwen3.5-9B with anti-fabrication citation checks).
 
-## Tech Stack (Phase 7)
+## Tech Stack (Phase 8)
 
 - Python 3.11+
 - FastAPI
@@ -50,7 +50,8 @@ backend/
 │       ├── ai_service.py
 │       ├── analysis_service.py
 │       ├── dashboard_service.py
-│       └── project_service.py
+│       ├── project_service.py
+│       └── research_service.py
 ├── tests/
 │   ├── __init__.py
 │   ├── test_analysis.py
@@ -59,6 +60,7 @@ backend/
 │   ├── test_health.py
 │   ├── test_mongodb.py
 │   ├── test_projects.py
+│   ├── test_research_competitors.py
 │   └── test_validation_swot.py
 ├── .env.example
 ├── .gitignore
@@ -88,7 +90,7 @@ From the `backend/` directory:
 uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-## Endpoints (Phase 7)
+## Endpoints (Phase 8)
 
 - `GET /health` — Service liveness check (returns HTTP 200 even if MongoDB is disconnected)
 - `GET /ready` — Service readiness check (HTTP 200 when MongoDB ping succeeds, HTTP 503 otherwise)
@@ -108,6 +110,10 @@ uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 - `GET /api/v1/analysis/{project_id}/validate` — Retrieve the latest saved AI idea validation report without calling AI (`200`)
 - `POST /api/v1/analysis/{project_id}/swot` — Generate (`201`) or reuse (`200`) an AI SWOT analysis report (`force_refresh=true` to regenerate)
 - `GET /api/v1/analysis/{project_id}/swot` — Retrieve the latest saved AI SWOT analysis report without calling AI (`200`)
+- `POST /api/v1/analysis/{project_id}/research` — Retrieve Tavily sources and generate (`201`) or reuse (`200`) grounded market research (`force_refresh=true` to refresh)
+- `GET /api/v1/analysis/{project_id}/research` — Retrieve the latest saved market research report without calling Tavily or AI (`200`)
+- `POST /api/v1/analysis/{project_id}/competitors` — Retrieve Tavily sources and generate (`201`) or reuse (`200`) grounded competitor analysis (`force_refresh=true` to refresh)
+- `GET /api/v1/analysis/{project_id}/competitors` — Retrieve the latest saved competitor analysis report without calling Tavily or AI (`200`)
 - `GET /docs` — Swagger UI interactive API documentation
 - `GET /redoc` — ReDoc API documentation
 - `GET /openapi.json` — OpenAPI JSON schema
