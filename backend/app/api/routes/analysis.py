@@ -1,9 +1,13 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pymongo.errors import PyMongoError
 
 from app.api.deps import get_current_user
 from app.database.mongodb import DatabaseUnavailableError
-from app.schemas.analysis import IdeaAnalysisResponse
+from app.schemas.analysis import (
+    IdeaAnalysisResponse,
+    IdeaValidationResponse,
+    SwotAnalysisResponse,
+)
 from app.schemas.auth import UserPublicResponse
 from app.services.ai_service import (
     AIAuthenticationError,
@@ -17,7 +21,11 @@ from app.services.ai_service import (
 from app.services.analysis_service import (
     ReportNotFoundError,
     get_latest_idea_analysis,
+    get_latest_idea_validation,
+    get_latest_swot_analysis,
     run_idea_analysis,
+    run_idea_validation,
+    run_swot_analysis,
 )
 from app.services.project_service import (
     InvalidProjectIdError,
@@ -113,6 +121,138 @@ def read_latest_project_idea_analysis(
     """Return the most recent saved idea analysis report for an owned project."""
     try:
         return get_latest_idea_analysis(
+            owner_id=current_user.id,
+            project_id=project_id,
+        )
+    except (
+        InvalidProjectIdError,
+        ProjectNotFoundError,
+        ReportNotFoundError,
+        DatabaseUnavailableError,
+        PyMongoError,
+    ) as exc:
+        raise _handle_analysis_error(exc) from exc
+
+
+@router.post(
+    "/{project_id}/validate",
+    response_model=IdeaValidationResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Generate or reuse AI idea validation for a startup project",
+)
+def generate_project_idea_validation(
+    project_id: str,
+    response: Response,
+    force_refresh: bool = Query(
+        default=False,
+        description="Set true to regenerate even if a validation report already exists.",
+    ),
+    current_user: UserPublicResponse = Depends(get_current_user),
+) -> IdeaValidationResponse:
+    """Return an existing validation report (200) or generate and save a new one (201)."""
+    try:
+        report, created_new = run_idea_validation(
+            owner_id=current_user.id,
+            project_id=project_id,
+            force_refresh=force_refresh,
+        )
+    except (
+        InvalidProjectIdError,
+        ProjectNotFoundError,
+        AIConfigurationError,
+        AIBillingError,
+        AIRateLimitError,
+        AITimeoutError,
+        AIAuthenticationError,
+        AIUpstreamError,
+        AIMalformedResponseError,
+        DatabaseUnavailableError,
+        PyMongoError,
+    ) as exc:
+        raise _handle_analysis_error(exc) from exc
+    if not created_new:
+        response.status_code = status.HTTP_200_OK
+    return report
+
+
+@router.get(
+    "/{project_id}/validate",
+    response_model=IdeaValidationResponse,
+    summary="Get the latest AI idea validation report for a startup project",
+)
+def read_latest_project_idea_validation(
+    project_id: str,
+    current_user: UserPublicResponse = Depends(get_current_user),
+) -> IdeaValidationResponse:
+    """Return the most recent saved idea validation report without calling AI."""
+    try:
+        return get_latest_idea_validation(
+            owner_id=current_user.id,
+            project_id=project_id,
+        )
+    except (
+        InvalidProjectIdError,
+        ProjectNotFoundError,
+        ReportNotFoundError,
+        DatabaseUnavailableError,
+        PyMongoError,
+    ) as exc:
+        raise _handle_analysis_error(exc) from exc
+
+
+@router.post(
+    "/{project_id}/swot",
+    response_model=SwotAnalysisResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Generate or reuse AI SWOT analysis for a startup project",
+)
+def generate_project_swot_analysis(
+    project_id: str,
+    response: Response,
+    force_refresh: bool = Query(
+        default=False,
+        description="Set true to regenerate even if a SWOT report already exists.",
+    ),
+    current_user: UserPublicResponse = Depends(get_current_user),
+) -> SwotAnalysisResponse:
+    """Return an existing SWOT report (200) or generate and save a new one (201)."""
+    try:
+        report, created_new = run_swot_analysis(
+            owner_id=current_user.id,
+            project_id=project_id,
+            force_refresh=force_refresh,
+        )
+    except (
+        InvalidProjectIdError,
+        ProjectNotFoundError,
+        AIConfigurationError,
+        AIBillingError,
+        AIRateLimitError,
+        AITimeoutError,
+        AIAuthenticationError,
+        AIUpstreamError,
+        AIMalformedResponseError,
+        DatabaseUnavailableError,
+        PyMongoError,
+    ) as exc:
+        raise _handle_analysis_error(exc) from exc
+    if not created_new:
+        response.status_code = status.HTTP_200_OK
+    return report
+
+
+@router.get(
+    "/{project_id}/swot",
+    response_model=SwotAnalysisResponse,
+    summary="Get the latest AI SWOT analysis report for a startup project",
+)
+def read_latest_project_swot_analysis(
+    project_id: str,
+    current_user: UserPublicResponse = Depends(get_current_user),
+) -> SwotAnalysisResponse:
+    """Return the most recent saved SWOT analysis report without calling AI."""
+    try:
+        return get_latest_swot_analysis(
             owner_id=current_user.id,
             project_id=project_id,
         )

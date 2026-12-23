@@ -2,9 +2,9 @@
 
 Modular monolithic FastAPI backend for **StartupGen AI**, an AI-based startup idea validation and business plan generator.
 
-> **Current status:** Phase 6 complete (Hugging Face Inference Providers reusable AI service, structured idea analysis, and MongoDB report persistence).
+> **Current status:** Phase 7 complete (Idea Validation and SWOT Analysis endpoints reusing the Hugging Face AI service and MongoDB `reports` collection).
 
-## Tech Stack (Phase 6)
+## Tech Stack (Phase 7)
 
 - Python 3.11+
 - FastAPI
@@ -58,7 +58,8 @@ backend/
 │   ├── test_dashboard.py
 │   ├── test_health.py
 │   ├── test_mongodb.py
-│   └── test_projects.py
+│   ├── test_projects.py
+│   └── test_validation_swot.py
 ├── .env.example
 ├── .gitignore
 ├── README.md
@@ -87,7 +88,7 @@ From the `backend/` directory:
 uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-## Endpoints (Phase 6)
+## Endpoints (Phase 7)
 
 - `GET /health` — Service liveness check (returns HTTP 200 even if MongoDB is disconnected)
 - `GET /ready` — Service readiness check (HTTP 200 when MongoDB ping succeeds, HTTP 503 otherwise)
@@ -103,6 +104,10 @@ uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 - `DELETE /api/v1/projects/{project_id}` — Delete an owned project by ID (`204`)
 - `POST /api/v1/analysis/{project_id}` — Generate and save an AI startup idea analysis report for an owned project (`201`)
 - `GET /api/v1/analysis/{project_id}` — Retrieve the latest saved AI idea analysis report for an owned project (`200`)
+- `POST /api/v1/analysis/{project_id}/validate` — Generate (`201`) or reuse (`200`) an AI idea validation report (`force_refresh=true` to regenerate)
+- `GET /api/v1/analysis/{project_id}/validate` — Retrieve the latest saved AI idea validation report without calling AI (`200`)
+- `POST /api/v1/analysis/{project_id}/swot` — Generate (`201`) or reuse (`200`) an AI SWOT analysis report (`force_refresh=true` to regenerate)
+- `GET /api/v1/analysis/{project_id}/swot` — Retrieve the latest saved AI SWOT analysis report without calling AI (`200`)
 - `GET /docs` — Swagger UI interactive API documentation
 - `GET /redoc` — ReDoc API documentation
 - `GET /openapi.json` — OpenAPI JSON schema

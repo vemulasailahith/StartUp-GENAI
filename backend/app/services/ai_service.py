@@ -8,7 +8,11 @@ import httpx
 from pydantic import BaseModel, ValidationError
 
 from app.core.config import get_settings
-from app.schemas.analysis import IdeaAnalysisContent
+from app.schemas.analysis import (
+    IdeaAnalysisContent,
+    IdeaValidationContent,
+    SwotAnalysisContent,
+)
 from app.schemas.project import ProjectResponse
 
 logger = logging.getLogger("startupgen.ai")
@@ -107,6 +111,17 @@ def extract_json_object(raw_text: str) -> dict[str, Any]:
     return parsed
 
 
+def _format_project_context(project: ProjectResponse) -> str:
+    return (
+        f"- Title: {project.title}\n"
+        f"- Description: {project.description}\n"
+        f"- Industry: {project.industry}\n"
+        f"- Target Location: {project.target_location}\n"
+        f"- Target Customers: {project.target_customers}\n"
+        f"- Initial Budget: {project.initial_budget} {project.currency}\n"
+    )
+
+
 def build_idea_analysis_prompts(project: ProjectResponse) -> tuple[str, str]:
     """Build system and user prompts for structured startup idea analysis."""
     system_prompt = (
@@ -126,14 +141,54 @@ def build_idea_analysis_prompts(project: ProjectResponse) -> tuple[str, str]:
         '- "recommended_next_steps": array of 1-10 concrete action strings\n'
         '- "feasibility_score": integer from 0 to 100'
     )
+    user_prompt = "Analyze this startup project:\n" + _format_project_context(project)
+    return system_prompt, user_prompt
+
+
+def build_idea_validation_prompts(project: ProjectResponse) -> tuple[str, str]:
+    """Build system and user prompts for preliminary startup idea validation."""
+    system_prompt = (
+        "You are a pragmatic startup advisor conducting a preliminary qualitative "
+        "idea validation. Return ONLY a single valid JSON object with no extra text "
+        "or markdown fences. Do NOT fabricate market size numbers, customer survey "
+        "results, citations, or verified competitor claims. Treat the validation "
+        "score strictly as a preliminary heuristic based only on the provided inputs.\n\n"
+        "Required JSON keys:\n"
+        '- "problem_solution_fit": string (assessment of how well the solution fits the problem)\n'
+        '- "strengths": array of 1-10 concise strings\n'
+        '- "weaknesses": array of 1-10 concise strings\n'
+        '- "market_opportunities": array of 1-10 concise strings (qualitative only, no invented stats)\n'
+        '- "risks_and_challenges": array of 1-10 concise strings\n'
+        '- "feasibility_assessment": string (preliminary operational/budget feasibility)\n'
+        '- "key_assumptions": array of 1-10 concise assumptions requiring real-world validation\n'
+        '- "actionable_recommendations": array of 1-10 practical validation experiments\n'
+        '- "validation_score": integer from 0 to 100\n'
+        '- "score_limitations": string (clear disclaimer explaining the score is an AI-generated preliminary estimate, not verified market evidence)'
+    )
     user_prompt = (
-        "Analyze this startup project:\n"
-        f"- Title: {project.title}\n"
-        f"- Description: {project.description}\n"
-        f"- Industry: {project.industry}\n"
-        f"- Target Location: {project.target_location}\n"
-        f"- Target Customers: {project.target_customers}\n"
-        f"- Initial Budget: {project.initial_budget} {project.currency}\n"
+        "Perform a preliminary validation of this startup project:\n"
+        + _format_project_context(project)
+    )
+    return system_prompt, user_prompt
+
+
+def build_swot_analysis_prompts(project: ProjectResponse) -> tuple[str, str]:
+    """Build system and user prompts for structured SWOT analysis."""
+    system_prompt = (
+        "You are a startup strategy advisor creating a concise SWOT analysis. "
+        "Return ONLY a single valid JSON object with no extra text or markdown fences. "
+        "Do NOT invent market statistics, citations, or unverified competitor facts. "
+        "Ground every point in the provided project details.\n\n"
+        "Required JSON keys:\n"
+        '- "strengths": array of 1-10 concise internal strengths\n'
+        '- "weaknesses": array of 1-10 concise internal weaknesses\n'
+        '- "opportunities": array of 1-10 concise qualitative external opportunities\n'
+        '- "threats": array of 1-10 concise external threats\n'
+        '- "strategic_recommendations": array of 1-10 practical recommendations tied to the SWOT findings'
+    )
+    user_prompt = (
+        "Generate a SWOT analysis for this startup project:\n"
+        + _format_project_context(project)
     )
     return system_prompt, user_prompt
 
@@ -345,4 +400,28 @@ def generate_idea_analysis(
         system_prompt=system_prompt,
         user_prompt=user_prompt,
         schema=IdeaAnalysisContent,
+    )
+
+
+def generate_idea_validation(
+    project: ProjectResponse,
+) -> tuple[IdeaValidationContent, str]:
+    """Generate a validated preliminary idea validation for a startup project."""
+    system_prompt, user_prompt = build_idea_validation_prompts(project)
+    return ai_service.generate_structured_json(
+        system_prompt=system_prompt,
+        user_prompt=user_prompt,
+        schema=IdeaValidationContent,
+    )
+
+
+def generate_swot_analysis(
+    project: ProjectResponse,
+) -> tuple[SwotAnalysisContent, str]:
+    """Generate a validated SWOT analysis for a startup project."""
+    system_prompt, user_prompt = build_swot_analysis_prompts(project)
+    return ai_service.generate_structured_json(
+        system_prompt=system_prompt,
+        user_prompt=user_prompt,
+        schema=SwotAnalysisContent,
     )
