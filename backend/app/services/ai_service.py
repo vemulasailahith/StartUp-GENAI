@@ -16,6 +16,7 @@ from app.schemas.analysis import (
     SourceReference,
     SwotAnalysisContent,
 )
+from app.schemas.business_plan import BusinessPlanAIOutput
 from app.schemas.canvas import BusinessModelCanvasContent
 from app.schemas.finance import (
     FinancialCalculations,
@@ -672,4 +673,85 @@ def generate_financial_insights(
         user_prompt=user_prompt,
         schema=FinancialInsights,
         max_tokens=1200,
+    )
+
+
+def build_business_plan_prompts(
+    *,
+    project: ProjectResponse,
+    upstream_context: dict[str, Any],
+    available_sources: list[SourceReference],
+    missing_reports: list[str],
+) -> tuple[str, str]:
+    """Build compact grounded prompts for 12-section business plan generation."""
+    system_prompt = (
+        "You are a senior startup strategist drafting a concise, structured "
+        "12-section business plan grounded strictly in the provided project "
+        "details and saved upstream reports. Return ONLY a single valid JSON "
+        "object with no extra text or markdown fences.\n"
+        "STRICT RULES:\n"
+        "- Do NOT invent market statistics, competitor names, citations, URLs, "
+        "or financial numbers.\n"
+        "- Reference ONLY financial numbers from `financial_plan` if provided; "
+        "if marked NOT PROVIDED, explicitly state in `financial_estimates_narrative` "
+        "that financial estimates have not yet been calculated.\n"
+        "- Every URL in `cited_source_urls` MUST be copied verbatim from the "
+        "provided source URL list. If no sources are provided, return [].\n"
+        "- Clearly distinguish retrieved research findings from AI suggestions "
+        "and assumptions.\n\n"
+        "Required JSON keys:\n"
+        '- "executive_summary": string\n'
+        '- "problem_statement": string\n'
+        '- "proposed_solution": string\n'
+        '- "product_service_description": string\n'
+        '- "target_market": string\n'
+        '- "market_and_competitor_analysis": string\n'
+        '- "marketing_and_sales_strategy": string\n'
+        '- "business_model": string\n'
+        '- "operations_plan": string\n'
+        '- "financial_estimates_narrative": string\n'
+        '- "risks_and_challenges": array of 1-12 strings\n'
+        '- "future_growth_opportunities": array of 1-12 strings\n'
+        '- "research_findings": array of 0-12 strings (only from provided sources)\n'
+        '- "ai_suggestions": array of 1-12 strings\n'
+        '- "assumptions_and_limitations": array of 1-12 strings\n'
+        '- "cited_source_urls": array of URLs copied verbatim from available sources'
+    )
+
+    source_lines = (
+        "\n".join(f"- {s.title}: {s.url}" for s in available_sources)
+        if available_sources
+        else "NONE (return cited_source_urls as [])"
+    )
+    missing_line = ", ".join(missing_reports) if missing_reports else "None"
+
+    user_prompt = (
+        "Startup project:\n"
+        + _format_project_context(project)
+        + f"\nMissing upstream reports: {missing_line}\n"
+        + f"\nSaved upstream report context (compact):\n{json.dumps(upstream_context, ensure_ascii=False)}\n"
+        + f"\nAvailable source URLs for citation:\n{source_lines}"
+    )
+    return system_prompt, user_prompt
+
+
+def generate_business_plan(
+    *,
+    project: ProjectResponse,
+    upstream_context: dict[str, Any],
+    available_sources: list[SourceReference],
+    missing_reports: list[str],
+) -> tuple[BusinessPlanAIOutput, str]:
+    """Generate a validated 12-section business plan from saved project reports."""
+    system_prompt, user_prompt = build_business_plan_prompts(
+        project=project,
+        upstream_context=upstream_context,
+        available_sources=available_sources,
+        missing_reports=missing_reports,
+    )
+    return ai_service.generate_structured_json(
+        system_prompt=system_prompt,
+        user_prompt=user_prompt,
+        schema=BusinessPlanAIOutput,
+        max_tokens=3000,
     )
