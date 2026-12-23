@@ -2,9 +2,9 @@
 
 Modular monolithic FastAPI backend for **StartupGen AI**, an AI-based startup idea validation and business plan generator.
 
-> **Current status:** Phase 8 complete with GroqCloud as the primary AI inference provider (optional local Ollama, legacy Hugging Face fallback, Tavily REST API for grounded research).
+> **Current status:** Phase 9 complete (Business Model Canvas 9-block generation, reuse, and persistence via GroqCloud `openai/gpt-oss-20b`).
 
-## Tech Stack (Phase 8)
+## Tech Stack (Phase 9)
 
 - Python 3.11+
 - FastAPI
@@ -30,6 +30,7 @@ backend/
 │   │       ├── admin.py
 │   │       ├── analysis.py
 │   │       ├── auth.py
+│   │       ├── canvas.py
 │   │       ├── dashboard.py
 │   │       └── projects.py
 │   ├── core/
@@ -43,12 +44,14 @@ backend/
 │   │   ├── __init__.py
 │   │   ├── analysis.py
 │   │   ├── auth.py
+│   │   ├── canvas.py
 │   │   ├── dashboard.py
 │   │   └── project.py
 │   └── services/
 │       ├── __init__.py
 │       ├── ai_service.py
 │       ├── analysis_service.py
+│       ├── canvas_service.py
 │       ├── dashboard_service.py
 │       ├── project_service.py
 │       └── research_service.py
@@ -56,6 +59,7 @@ backend/
 │   ├── __init__.py
 │   ├── test_analysis.py
 │   ├── test_auth.py
+│   ├── test_canvas.py
 │   ├── test_dashboard.py
 │   ├── test_groq_provider.py
 │   ├── test_health.py
@@ -91,7 +95,7 @@ From the `backend/` directory:
 uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-## Endpoints (Phase 8)
+## Endpoints (Phase 9)
 
 - `GET /health` — Service liveness check (returns HTTP 200 even if MongoDB is disconnected)
 - `GET /ready` — Service readiness check (HTTP 200 when MongoDB ping succeeds, HTTP 503 otherwise)
@@ -115,6 +119,8 @@ uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 - `GET /api/v1/analysis/{project_id}/research` — Retrieve the latest saved market research report without calling Tavily or AI (`200`)
 - `POST /api/v1/analysis/{project_id}/competitors` — Retrieve Tavily sources and generate (`201`) or reuse (`200`) grounded competitor analysis (`force_refresh=true` to refresh)
 - `GET /api/v1/analysis/{project_id}/competitors` — Retrieve the latest saved competitor analysis report without calling Tavily or AI (`200`)
+- `POST /api/v1/canvas/{project_id}` — Generate (`201`) or reuse (`200`) a 9-block Business Model Canvas (`force_refresh=true` to regenerate)
+- `GET /api/v1/canvas/{project_id}` — Retrieve the latest saved Business Model Canvas without calling AI (`200`)
 - `GET /docs` — Swagger UI interactive API documentation
 - `GET /redoc` — ReDoc API documentation
 - `GET /openapi.json` — OpenAPI JSON schema

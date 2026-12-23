@@ -10,6 +10,7 @@ from pydantic import BaseModel
 from app.api.routes.admin import router as admin_router
 from app.api.routes.analysis import router as analysis_router
 from app.api.routes.auth import router as auth_router
+from app.api.routes.canvas import router as canvas_router
 from app.api.routes.dashboard import router as dashboard_router
 from app.api.routes.projects import router as projects_router
 from app.core.config import get_settings
@@ -121,6 +122,7 @@ def create_app() -> FastAPI:
     application.include_router(admin_router, prefix=settings.api_v1_prefix)
     application.include_router(projects_router, prefix=settings.api_v1_prefix)
     application.include_router(analysis_router, prefix=settings.api_v1_prefix)
+    application.include_router(canvas_router, prefix=settings.api_v1_prefix)
 
     return application
 

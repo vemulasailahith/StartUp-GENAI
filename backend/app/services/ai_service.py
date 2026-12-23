@@ -16,6 +16,7 @@ from app.schemas.analysis import (
     SourceReference,
     SwotAnalysisContent,
 )
+from app.schemas.canvas import BusinessModelCanvasContent
 from app.schemas.project import ProjectResponse
 
 logger = logging.getLogger("startupgen.ai")
@@ -567,4 +568,46 @@ def generate_competitor_analysis(
         user_prompt=user_prompt,
         schema=CompetitorAnalysisAIOutput,
         max_tokens=2000,
+    )
+
+
+def build_business_model_canvas_prompts(
+    project: ProjectResponse,
+) -> tuple[str, str]:
+    """Build prompts for a structured 9-block Business Model Canvas."""
+    system_prompt = (
+        "You are a startup business architect. Generate a practical 9-block "
+        "Business Model Canvas grounded in the provided startup project details. "
+        "Return ONLY a single valid JSON object with no extra text or markdown fences. "
+        "Do NOT invent confirmed partnerships, revenue figures, or unverified market "
+        "statistics; label unproven items clearly as assumptions.\n\n"
+        "Required JSON keys (each an array of concise strings):\n"
+        '- "key_partners": 1-10 items\n'
+        '- "key_activities": 1-10 items\n'
+        '- "key_resources": 1-10 items\n'
+        '- "value_propositions": 1-10 items\n'
+        '- "customer_relationships": 1-10 items\n'
+        '- "channels": 1-10 items\n'
+        '- "customer_segments": 1-10 items\n'
+        '- "cost_structure": 1-10 items\n'
+        '- "revenue_streams": 1-10 items\n'
+        '- "assumptions_and_notes": 0-10 items noting key unproven hypotheses'
+    )
+    user_prompt = (
+        "Create a Business Model Canvas for this startup project:\n"
+        + _format_project_context(project)
+    )
+    return system_prompt, user_prompt
+
+
+def generate_business_model_canvas(
+    project: ProjectResponse,
+) -> tuple[BusinessModelCanvasContent, str]:
+    """Generate a validated 9-block Business Model Canvas for a startup project."""
+    system_prompt, user_prompt = build_business_model_canvas_prompts(project)
+    return ai_service.generate_structured_json(
+        system_prompt=system_prompt,
+        user_prompt=user_prompt,
+        schema=BusinessModelCanvasContent,
+        max_tokens=1800,
     )
