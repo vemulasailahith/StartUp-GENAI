@@ -2,7 +2,7 @@
 
 Modular monolithic FastAPI backend for **StartupGen AI**, an AI-based startup idea validation and business plan generator.
 
-> **Current status:** Phase 8 complete (Grounded Market Research and Competitor Analysis using Tavily REST API + Qwen3.5-9B with anti-fabrication citation checks).
+> **Current status:** Phase 8 complete with GroqCloud as the primary AI inference provider (optional local Ollama, legacy Hugging Face fallback, Tavily REST API for grounded research).
 
 ## Tech Stack (Phase 8)
 
@@ -57,6 +57,7 @@ backend/
 │   ├── test_analysis.py
 │   ├── test_auth.py
 │   ├── test_dashboard.py
+│   ├── test_groq_provider.py
 │   ├── test_health.py
 │   ├── test_mongodb.py
 │   ├── test_projects.py

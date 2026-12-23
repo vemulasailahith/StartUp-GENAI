@@ -71,6 +71,7 @@ def _valid_swot_dict(**overrides) -> dict[str, Any]:
 
 def _test_settings() -> Settings:
     return Settings(
+        ai_provider="huggingface",
         jwt_secret_key=TEST_JWT_SECRET,
         jwt_algorithm="HS256",
         access_token_expire_minutes=60,

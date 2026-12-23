@@ -32,6 +32,7 @@ _PLACEHOLDER_KEY_MARKERS = (
     "change-me",
     "placeholder",
     "hf_xxx",
+    "gsk_xxx",
 )
 
 
@@ -197,29 +198,60 @@ def build_swot_analysis_prompts(project: ProjectResponse) -> tuple[str, str]:
 
 
 class AIService:
-    """Reusable client for Hugging Face OpenAI-compatible Inference Providers."""
+    """Reusable OpenAI-compatible client for GroqCloud, local Ollama, or HF Router."""
 
     def _get_validated_config(self) -> tuple[str, str, str, float, int, int]:
         settings = get_settings()
-        api_key = settings.huggingface_api_key.strip()
-        if _is_placeholder_api_key(api_key):
-            raise AIConfigurationError("AI service is not configured.")
+        provider = settings.ai_provider.strip().lower()
 
-        model_id = settings.huggingface_model_id.strip()
+        if provider == "groq":
+            api_key = settings.groq_api_key.strip()
+            if _is_placeholder_api_key(api_key):
+                raise AIConfigurationError("AI service is not configured.")
+            model_id = settings.groq_model_id.strip()
+            base_url = settings.groq_base_url.strip().rstrip("/")
+        elif provider == "ollama":
+            api_key = ""
+            model_id = settings.ollama_model_id.strip()
+            base_url = settings.ollama_base_url.strip().rstrip("/")
+        elif provider == "huggingface":
+            api_key = settings.huggingface_api_key.strip()
+            if _is_placeholder_api_key(api_key):
+                raise AIConfigurationError("AI service is not configured.")
+            model_id = settings.huggingface_model_id.strip()
+            base_url = settings.huggingface_base_url.strip().rstrip("/")
+        else:
+            raise AIConfigurationError("AI provider is not supported.")
+
         if not model_id:
             raise AIConfigurationError("AI model ID is not configured.")
 
-        base_url = settings.huggingface_base_url.strip().rstrip("/")
         if not base_url.startswith(("https://", "http://")):
             raise AIConfigurationError("AI base URL is not properly configured.")
+
+        timeout_seconds = (
+            settings.ai_timeout_seconds
+            if settings.ai_timeout_seconds is not None
+            else settings.huggingface_timeout_seconds
+        )
+        max_retries = (
+            settings.ai_max_retries
+            if settings.ai_max_retries is not None
+            else settings.huggingface_max_retries
+        )
+        max_tokens = (
+            settings.ai_max_tokens
+            if settings.ai_max_tokens is not None
+            else settings.huggingface_max_tokens
+        )
 
         return (
             api_key,
             model_id,
             base_url,
-            settings.huggingface_timeout_seconds,
-            settings.huggingface_max_retries,
-            settings.huggingface_max_tokens,
+            timeout_seconds,
+            max_retries,
+            max_tokens,
         )
 
     def _request_completion(
@@ -231,10 +263,9 @@ class AIService:
         timeout_seconds: float,
         max_retries: int,
     ) -> dict[str, Any]:
-        headers = {
-            "Authorization": f"Bearer {api_key}",
-            "Content-Type": "application/json",
-        }
+        headers = {"Content-Type": "application/json"}
+        if api_key:
+            headers["Authorization"] = f"Bearer {api_key}"
 
         with httpx.Client(timeout=timeout_seconds) as client:
             for attempt in range(max_retries + 1):

@@ -51,7 +51,19 @@ class Settings(BaseSettings):
     jwt_algorithm: str = Field(default="HS256")
     access_token_expire_minutes: int = Field(default=60, ge=1)
 
-    # AI Inference (Hugging Face Router API — Phase 6)
+    # AI Inference (GroqCloud primary, optional local Ollama, legacy HF fallback)
+    ai_provider: Literal["groq", "ollama", "huggingface"] = Field(default="groq")
+    ai_timeout_seconds: float | None = Field(default=None, gt=0, le=300)
+    ai_max_retries: int | None = Field(default=None, ge=0, le=5)
+    ai_max_tokens: int | None = Field(default=None, ge=100, le=8192)
+
+    groq_api_key: str = Field(default="")
+    groq_model_id: str = Field(default="llama-3.3-70b-versatile")
+    groq_base_url: str = Field(default="https://api.groq.com/openai/v1")
+
+    ollama_base_url: str = Field(default="http://localhost:11434/v1")
+    ollama_model_id: str = Field(default="qwen3:8b")
+
     huggingface_api_key: str = Field(default="")
     huggingface_model_id: str = Field(default="Qwen/Qwen3.5-9B")
     huggingface_base_url: str = Field(
