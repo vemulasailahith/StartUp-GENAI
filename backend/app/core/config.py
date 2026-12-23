@@ -1,0 +1,67 @@
+from functools import lru_cache
+from pathlib import Path
+from typing import Literal
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+BACKEND_DIR = Path(__file__).resolve().parents[2]
+
+
+class Settings(BaseSettings):
+    """Application configuration loaded from environment variables."""
+
+    model_config = SettingsConfigDict(
+        env_file=BACKEND_DIR / ".env",
+        env_file_encoding="utf-8",
+        case_sensitive=False,
+        extra="ignore",
+    )
+
+    # Application
+    app_name: str = Field(default="StartupGen AI API")
+    app_version: str = Field(default="0.1.0")
+    app_description: str = Field(
+        default="Backend API for StartupGen AI — AI-Based Startup Idea Validation and Business Plan Generator."
+    )
+    environment: Literal["development", "staging", "production", "test"] = Field(
+        default="development"
+    )
+    debug: bool = Field(default=True)
+    api_v1_prefix: str = Field(default="/api/v1")
+
+    # Server
+    host: str = Field(default="127.0.0.1")
+    port: int = Field(default=8000, ge=1, le=65535)
+
+    # CORS (comma-separated string in .env)
+    allowed_origins: str = Field(
+        default="http://localhost:3000,http://localhost:5173"
+    )
+
+    # Database (configured in Phase 2 — not connected in Phase 1)
+    mongodb_uri: str = Field(default="")
+    mongodb_db_name: str = Field(default="startupgen_ai")
+
+    # Authentication (configured in Phase 3)
+    jwt_secret_key: str = Field(default="")
+    jwt_algorithm: str = Field(default="HS256")
+    access_token_expire_minutes: int = Field(default=60, ge=1)
+
+    # AI Inference (configured in Phase 5)
+    huggingface_api_key: str = Field(default="")
+    huggingface_model_id: str = Field(default="Qwen/Qwen3-8B")
+
+    @property
+    def cors_origins(self) -> list[str]:
+        return [
+            origin.strip()
+            for origin in self.allowed_origins.split(",")
+            if origin.strip()
+        ]
+
+
+@lru_cache
+def get_settings() -> Settings:
+    """Return a cached Settings instance."""
+    return Settings()
