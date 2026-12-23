@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
+from app.api.routes.auth import router as auth_router
 from app.core.config import get_settings
 from app.database.mongodb import mongodb
 
@@ -110,6 +111,8 @@ def create_app() -> FastAPI:
                 database="unavailable",
             ).model_dump(),
         )
+
+    application.include_router(auth_router, prefix=settings.api_v1_prefix)
 
     return application
 

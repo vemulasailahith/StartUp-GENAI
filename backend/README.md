@@ -2,16 +2,17 @@
 
 Modular monolithic FastAPI backend for **StartupGen AI**, an AI-based startup idea validation and business plan generator.
 
-> **Current status:** Phase 2 complete (MongoDB Atlas PyMongo manager, indexes, lifespan integration, and `/ready` endpoint). Authentication starts in Phase 3.
+> **Current status:** Phase 3 complete (Argon2id password hashing, HS256 JWT authentication, `/api/v1/auth` endpoints, and role-based access dependencies). Startup project CRUD starts in Phase 4.
 
-## Tech Stack (Phase 2)
+## Tech Stack (Phase 3)
 
 - Python 3.11+
 - FastAPI
 - Uvicorn
 - MongoDB Atlas (PyMongo + dnspython)
-- Pydantic & Pydantic Settings
+- Pydantic, Pydantic Settings & email-validator
 - python-dotenv
+- PyJWT & pwdlib[argon2]
 - Pytest & HTTPX (testing)
 
 ## Project Structure
@@ -21,14 +22,25 @@ backend/
 ├── app/
 │   ├── __init__.py
 │   ├── main.py
+│   ├── api/
+│   │   ├── __init__.py
+│   │   ├── deps.py
+│   │   └── routes/
+│   │       ├── __init__.py
+│   │       └── auth.py
 │   ├── core/
 │   │   ├── __init__.py
-│   │   └── config.py
-│   └── database/
+│   │   ├── config.py
+│   │   └── security.py
+│   ├── database/
+│   │   ├── __init__.py
+│   │   └── mongodb.py
+│   └── schemas/
 │       ├── __init__.py
-│       └── mongodb.py
+│       └── auth.py
 ├── tests/
 │   ├── __init__.py
+│   ├── test_auth.py
 │   ├── test_health.py
 │   └── test_mongodb.py
 ├── .env.example
@@ -59,10 +71,13 @@ From the `backend/` directory:
 uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-## Endpoints (Phase 2)
+## Endpoints (Phase 3)
 
 - `GET /health` — Service liveness check (returns HTTP 200 even if MongoDB is disconnected)
 - `GET /ready` — Service readiness check (HTTP 200 when MongoDB ping succeeds, HTTP 503 otherwise)
+- `POST /api/v1/auth/register` — Register a new user account (always assigned `user` role)
+- `POST /api/v1/auth/login` — Authenticate and receive an HS256 JWT access token
+- `GET /api/v1/auth/me` — Get the currently authenticated user's profile
 - `GET /docs` — Swagger UI interactive API documentation
 - `GET /redoc` — ReDoc API documentation
 - `GET /openapi.json` — OpenAPI JSON schema
