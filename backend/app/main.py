@@ -7,7 +7,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
+from app.api.routes.admin import router as admin_router
 from app.api.routes.auth import router as auth_router
+from app.api.routes.dashboard import router as dashboard_router
 from app.core.config import get_settings
 from app.database.mongodb import mongodb
 
@@ -113,6 +115,8 @@ def create_app() -> FastAPI:
         )
 
     application.include_router(auth_router, prefix=settings.api_v1_prefix)
+    application.include_router(dashboard_router, prefix=settings.api_v1_prefix)
+    application.include_router(admin_router, prefix=settings.api_v1_prefix)
 
     return application
 

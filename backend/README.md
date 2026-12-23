@@ -2,9 +2,9 @@
 
 Modular monolithic FastAPI backend for **StartupGen AI**, an AI-based startup idea validation and business plan generator.
 
-> **Current status:** Phase 3 complete (Argon2id password hashing, HS256 JWT authentication, `/api/v1/auth` endpoints, and role-based access dependencies). Startup project CRUD starts in Phase 4.
+> **Current status:** Phase 4 complete (User and Admin Dashboard APIs with MongoDB aggregations, explicit projections, and role isolation).
 
-## Tech Stack (Phase 3)
+## Tech Stack (Phase 4)
 
 - Python 3.11+
 - FastAPI
@@ -27,7 +27,9 @@ backend/
 │   │   ├── deps.py
 │   │   └── routes/
 │   │       ├── __init__.py
-│   │       └── auth.py
+│   │       ├── admin.py
+│   │       ├── auth.py
+│   │       └── dashboard.py
 │   ├── core/
 │   │   ├── __init__.py
 │   │   ├── config.py
@@ -35,12 +37,17 @@ backend/
 │   ├── database/
 │   │   ├── __init__.py
 │   │   └── mongodb.py
-│   └── schemas/
+│   ├── schemas/
+│   │   ├── __init__.py
+│   │   ├── auth.py
+│   │   └── dashboard.py
+│   └── services/
 │       ├── __init__.py
-│       └── auth.py
+│       └── dashboard_service.py
 ├── tests/
 │   ├── __init__.py
 │   ├── test_auth.py
+│   ├── test_dashboard.py
 │   ├── test_health.py
 │   └── test_mongodb.py
 ├── .env.example
@@ -71,13 +78,15 @@ From the `backend/` directory:
 uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-## Endpoints (Phase 3)
+## Endpoints (Phase 4)
 
 - `GET /health` — Service liveness check (returns HTTP 200 even if MongoDB is disconnected)
 - `GET /ready` — Service readiness check (HTTP 200 when MongoDB ping succeeds, HTTP 503 otherwise)
 - `POST /api/v1/auth/register` — Register a new user account (always assigned `user` role)
 - `POST /api/v1/auth/login` — Authenticate and receive an HS256 JWT access token
 - `GET /api/v1/auth/me` — Get the currently authenticated user's profile
+- `GET /api/v1/dashboard` — Get the authenticated user's dashboard summary (`recent_limit` 1–20)
+- `GET /api/v1/admin/dashboard` — Get platform-wide admin dashboard analytics (admin role only; `recent_limit` 1–20, `days` 1–365)
 - `GET /docs` — Swagger UI interactive API documentation
 - `GET /redoc` — ReDoc API documentation
 - `GET /openapi.json` — OpenAPI JSON schema
