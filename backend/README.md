@@ -2,9 +2,9 @@
 
 Modular monolithic FastAPI backend for **StartupGen AI**, an AI-based startup idea validation and business plan generator.
 
-> **Current status:** Phase 9 complete (Business Model Canvas 9-block generation, reuse, and persistence via GroqCloud `openai/gpt-oss-20b`).
+> **Current status:** Phase 10 complete (Deterministic Decimal Financial Planning, break-even & low/medium/high scenarios, and optional AI commentary).
 
-## Tech Stack (Phase 9)
+## Tech Stack (Phase 10)
 
 - Python 3.11+
 - FastAPI
@@ -32,6 +32,7 @@ backend/
 │   │       ├── auth.py
 │   │       ├── canvas.py
 │   │       ├── dashboard.py
+│   │       ├── finance.py
 │   │       └── projects.py
 │   ├── core/
 │   │   ├── __init__.py
@@ -46,6 +47,7 @@ backend/
 │   │   ├── auth.py
 │   │   ├── canvas.py
 │   │   ├── dashboard.py
+│   │   ├── finance.py
 │   │   └── project.py
 │   └── services/
 │       ├── __init__.py
@@ -53,6 +55,7 @@ backend/
 │       ├── analysis_service.py
 │       ├── canvas_service.py
 │       ├── dashboard_service.py
+│       ├── financial_service.py
 │       ├── project_service.py
 │       └── research_service.py
 ├── tests/
@@ -61,6 +64,7 @@ backend/
 │   ├── test_auth.py
 │   ├── test_canvas.py
 │   ├── test_dashboard.py
+│   ├── test_finance.py
 │   ├── test_groq_provider.py
 │   ├── test_health.py
 │   ├── test_mongodb.py
@@ -95,7 +99,7 @@ From the `backend/` directory:
 uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-## Endpoints (Phase 9)
+## Endpoints (Phase 10)
 
 - `GET /health` — Service liveness check (returns HTTP 200 even if MongoDB is disconnected)
 - `GET /ready` — Service readiness check (HTTP 200 when MongoDB ping succeeds, HTTP 503 otherwise)
@@ -121,6 +125,8 @@ uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 - `GET /api/v1/analysis/{project_id}/competitors` — Retrieve the latest saved competitor analysis report without calling Tavily or AI (`200`)
 - `POST /api/v1/canvas/{project_id}` — Generate (`201`) or reuse (`200`) a 9-block Business Model Canvas (`force_refresh=true` to regenerate)
 - `GET /api/v1/canvas/{project_id}` — Retrieve the latest saved Business Model Canvas without calling AI (`200`)
+- `POST /api/v1/finance/{project_id}` — Calculate deterministically (`Decimal`, default `INR`), optionally attach AI commentary, and save a fresh financial plan snapshot (`201`)
+- `GET /api/v1/finance/{project_id}` — Retrieve the latest saved financial plan snapshot without calling AI (`200`)
 - `GET /docs` — Swagger UI interactive API documentation
 - `GET /redoc` — ReDoc API documentation
 - `GET /openapi.json` — OpenAPI JSON schema

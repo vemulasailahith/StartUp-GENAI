@@ -17,6 +17,11 @@ from app.schemas.analysis import (
     SwotAnalysisContent,
 )
 from app.schemas.canvas import BusinessModelCanvasContent
+from app.schemas.finance import (
+    FinancialCalculations,
+    FinancialInsights,
+    FinancialScenario,
+)
 from app.schemas.project import ProjectResponse
 
 logger = logging.getLogger("startupgen.ai")
@@ -610,4 +615,61 @@ def generate_business_model_canvas(
         user_prompt=user_prompt,
         schema=BusinessModelCanvasContent,
         max_tokens=1800,
+    )
+
+
+def build_financial_insights_prompts(
+    *,
+    project: ProjectResponse,
+    currency: str,
+    calculations: FinancialCalculations,
+    scenarios: list[FinancialScenario],
+) -> tuple[str, str]:
+    """Build prompts for optional AI commentary over Python-calculated numbers."""
+    system_prompt = (
+        "You are a pragmatic startup finance advisor. Explain the provided "
+        "deterministic financial calculations and offer general cost/planning "
+        "suggestions. Return ONLY a single valid JSON object with no extra text "
+        "or markdown fences.\n"
+        "STRICT RULES:\n"
+        "- Do NOT recalculate, alter, invent, or contradict any provided numeric figures.\n"
+        "- Clearly state that projections are estimates based on assumptions, not guaranteed results.\n"
+        "- Do NOT invent market statistics or competitor pricing.\n\n"
+        "Required JSON keys:\n"
+        '- "summary": string (concise plain-language explanation)\n'
+        '- "observations": array of 1-10 strings\n'
+        '- "cost_optimization_suggestions": array of 1-10 strings\n'
+        '- "risks_and_caveats": array of 1-10 strings\n'
+        '- "disclaimer": string'
+    )
+    user_prompt = (
+        "Project context:\n"
+        + _format_project_context(project)
+        + f"\nCurrency: {currency}\n"
+        + f"Python-calculated summary:\n{calculations.model_dump_json(indent=2)}\n"
+        + "Scenarios:\n"
+        + json.dumps([s.model_dump() for s in scenarios], indent=2)
+    )
+    return system_prompt, user_prompt
+
+
+def generate_financial_insights(
+    *,
+    project: ProjectResponse,
+    currency: str,
+    calculations: FinancialCalculations,
+    scenarios: list[FinancialScenario],
+) -> tuple[FinancialInsights, str]:
+    """Generate optional AI commentary explaining pre-calculated financial outputs."""
+    system_prompt, user_prompt = build_financial_insights_prompts(
+        project=project,
+        currency=currency,
+        calculations=calculations,
+        scenarios=scenarios,
+    )
+    return ai_service.generate_structured_json(
+        system_prompt=system_prompt,
+        user_prompt=user_prompt,
+        schema=FinancialInsights,
+        max_tokens=1200,
     )
