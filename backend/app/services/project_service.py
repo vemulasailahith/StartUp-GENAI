@@ -206,11 +206,25 @@ def update_project(
 
 
 def delete_project(owner_id: str, project_id: str) -> None:
-    """Delete an owned project enforcing both _id and owner user_id."""
+    """Delete an owned project and clean up owned reports, milestones, and conversation links."""
     oid = _parse_object_id(project_id)
+    owner_str = str(owner_id)
+    project_id_str = str(oid)
+
     projects_collection = get_collection("projects")
     result = projects_collection.delete_one(
-        {"_id": oid, "user_id": str(owner_id)}
+        {"_id": oid, "user_id": owner_str}
     )
     if result.deleted_count == 0:
         raise ProjectNotFoundError("Project not found.")
+
+    get_collection("reports").delete_many(
+        {"project_id": project_id_str, "user_id": owner_str}
+    )
+    get_collection("milestones").delete_many(
+        {"project_id": project_id_str, "user_id": owner_str}
+    )
+    get_collection("conversations").update_many(
+        {"project_id": project_id_str, "user_id": owner_str},
+        {"$set": {"project_id": None, "updated_at": datetime.now(UTC)}},
+    )

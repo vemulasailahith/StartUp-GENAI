@@ -2,10 +2,19 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
+_PLACEHOLDER_JWT_MARKERS = (
+    "replace-",
+    "your-",
+    "changeme",
+    "change-me",
+    "placeholder",
+    "example-secret",
+    "secret-key",
+)
 
 
 class Settings(BaseSettings):
@@ -27,12 +36,20 @@ class Settings(BaseSettings):
     environment: Literal["development", "staging", "production", "test"] = Field(
         default="development"
     )
-    debug: bool = Field(default=True)
+    debug: bool = Field(default=False)
     api_v1_prefix: str = Field(default="/api/v1")
 
-    # Server
+    # Server & Proxy
     host: str = Field(default="127.0.0.1")
     port: int = Field(default=8000, ge=1, le=65535)
+    trust_proxy_headers: bool = Field(default=False)
+
+    # Rate Limiting (MongoDB-backed atomic counters with TTL)
+    rate_limit_enabled: bool = Field(default=True)
+    rate_limit_auth_requests: int = Field(default=10, ge=1, le=1000)
+    rate_limit_auth_window_seconds: int = Field(default=60, ge=1, le=3600)
+    rate_limit_ai_requests: int = Field(default=30, ge=1, le=1000)
+    rate_limit_ai_window_seconds: int = Field(default=60, ge=1, le=3600)
 
     # CORS (comma-separated string in .env)
     allowed_origins: str = Field(
@@ -87,6 +104,35 @@ class Settings(BaseSettings):
             for origin in self.allowed_origins.split(",")
             if origin.strip()
         ]
+
+    @model_validator(mode="after")
+    def validate_production_settings(self) -> "Settings":
+        if self.environment != "production":
+            return self
+        if self.debug:
+            raise ValueError("DEBUG must be false when ENVIRONMENT=production.")
+        secret = self.jwt_secret_key.strip()
+        lowered = secret.lower()
+        if (
+            len(secret) < 32
+            or any(
+                lowered.startswith(m) or lowered == m
+                for m in _PLACEHOLDER_JWT_MARKERS
+            )
+        ):
+            raise ValueError(
+                "JWT_SECRET_KEY must be at least 32 non-placeholder characters in production."
+            )
+        origins = self.cors_origins
+        if not origins:
+            raise ValueError("ALLOWED_ORIGINS must not be empty in production.")
+        for origin in origins:
+            low = origin.lower()
+            if origin == "*" or "localhost" in low or "127.0.0.1" in low:
+                raise ValueError(
+                    "ALLOWED_ORIGINS must specify exact non-localhost origins in production."
+                )
+        return self
 
 
 @lru_cache

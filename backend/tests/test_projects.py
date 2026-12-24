@@ -165,6 +165,27 @@ class FakeCollection:
                 return FakeDeleteResult(1)
         return FakeDeleteResult(0)
 
+    def delete_many(self, query: dict[str, Any]) -> FakeDeleteResult:
+        self.recorded_queries.append(dict(query))
+        remaining: list[dict[str, Any]] = []
+        deleted = 0
+        for doc in self.docs:
+            if _matches(doc, query):
+                deleted += 1
+            else:
+                remaining.append(doc)
+        self.docs = remaining
+        return FakeDeleteResult(deleted)
+
+    def update_many(self, query: dict[str, Any], update: dict[str, Any]) -> Any:
+        self.recorded_queries.append(dict(query))
+        matched = 0
+        for doc in self.docs:
+            if _matches(doc, query):
+                matched += 1
+                doc.update(update.get("$set", {}))
+        return type("UpdateManyResult", (), {"matched_count": matched, "modified_count": matched})()
+
     def aggregate(self, pipeline: list[dict[str, Any]]) -> list[dict[str, Any]]:
         rows = [dict(d) for d in self.docs]
         for stage in pipeline:
@@ -225,12 +246,26 @@ def _bearer(user_doc: dict[str, Any], settings: Settings) -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
 
 
-def _collection_getter(users: FakeCollection, projects: FakeCollection):
+def _collection_getter(
+    users: FakeCollection,
+    projects: FakeCollection,
+    reports: FakeCollection | None = None,
+    milestones: FakeCollection | None = None,
+    conversations: FakeCollection | None = None,
+):
+    extra = {
+        "reports": reports or FakeCollection([]),
+        "milestones": milestones or FakeCollection([]),
+        "conversations": conversations or FakeCollection([]),
+    }
+
     def _get(name: str) -> FakeCollection:
         if name == "users":
             return users
         if name == "projects":
             return projects
+        if name in extra:
+            return extra[name]
         raise AssertionError(f"Unexpected collection: {name}")
 
     return _get
@@ -732,6 +767,97 @@ def test_project_crud_integrates_with_user_dashboard() -> None:
         dash_3 = client.get("/api/v1/dashboard", headers=headers)
         assert dash_3.status_code == 200
         assert dash_3.json()["total_projects"] == 0
+
+
+def test_delete_project_cleans_up_owned_children_and_unlinks_conversations() -> None:
+    settings = _test_settings()
+    alice = _make_user("alice@example.com", "Alice")
+    bob = _make_user("bob@example.com", "Bob")
+    alice_id = str(alice["_id"])
+    bob_id = str(bob["_id"])
+    now = datetime.now(UTC)
+
+    proj_a_id = ObjectId()
+    proj_other_id = ObjectId()
+    users = FakeCollection([alice, bob])
+    projects = FakeCollection(
+        [
+            {"_id": proj_a_id, "user_id": alice_id, "title": "Proj A", "status": "draft", "created_at": now, "updated_at": now},
+            {"_id": proj_other_id, "user_id": alice_id, "title": "Proj Other", "status": "draft", "created_at": now, "updated_at": now},
+        ]
+    )
+    reports = FakeCollection(
+        [
+            {"_id": ObjectId(), "project_id": str(proj_a_id), "user_id": alice_id, "report_type": "idea_analysis"},
+            {"_id": ObjectId(), "project_id": str(proj_other_id), "user_id": alice_id, "report_type": "idea_analysis"},
+            {"_id": ObjectId(), "project_id": str(proj_a_id), "user_id": bob_id, "report_type": "idea_analysis"},
+        ]
+    )
+    milestones = FakeCollection(
+        [
+            {"_id": ObjectId(), "project_id": str(proj_a_id), "user_id": alice_id, "title": "M1"},
+            {"_id": ObjectId(), "project_id": str(proj_other_id), "user_id": alice_id, "title": "M2"},
+        ]
+    )
+    conversations = FakeCollection(
+        [
+            {"_id": ObjectId(), "user_id": alice_id, "project_id": str(proj_a_id), "title": "Conv linked to A", "messages": [{"role": "user", "content": "hi"}], "updated_at": now},
+            {"_id": ObjectId(), "user_id": alice_id, "project_id": str(proj_other_id), "title": "Conv linked to Other", "messages": [], "updated_at": now},
+            {"_id": ObjectId(), "user_id": bob_id, "project_id": str(proj_a_id), "title": "Bob conv", "messages": [], "updated_at": now},
+        ]
+    )
+    client = TestClient(create_app())
+    getter = _collection_getter(users, projects, reports, milestones, conversations)
+
+    with (
+        patch("app.api.deps.get_collection", side_effect=getter),
+        patch("app.services.project_service.get_collection", side_effect=getter),
+        patch("app.core.security.get_settings", return_value=settings),
+    ):
+        resp = client.delete(
+            f"/api/v1/projects/{proj_a_id}",
+            headers=_bearer(alice, settings),
+        )
+
+    assert resp.status_code == 204
+    assert len(projects.docs) == 1
+    assert len(reports.docs) == 2
+    assert all(r["project_id"] != str(proj_a_id) or r["user_id"] == bob_id for r in reports.docs)
+    assert len(milestones.docs) == 1
+    assert milestones.docs[0]["project_id"] == str(proj_other_id)
+    assert len(conversations.docs) == 3
+    assert conversations.docs[0]["project_id"] is None
+    assert conversations.docs[0]["messages"] == [{"role": "user", "content": "hi"}]
+    assert conversations.docs[1]["project_id"] == str(proj_other_id)
+    assert conversations.docs[2]["project_id"] == str(proj_a_id)
+
+
+def test_delete_project_partial_cleanup_failure_returns_503() -> None:
+    settings = _test_settings()
+    alice = _make_user("alice@example.com", "Alice")
+    proj_id = ObjectId()
+    users = FakeCollection([alice])
+    projects = FakeCollection([{"_id": proj_id, "user_id": str(alice["_id"]), "title": "P", "status": "draft"}])
+    reports = FakeCollection([])
+    client = TestClient(create_app())
+
+    def _failing_cleanup_getter(name: str):
+        if name == "users":
+            return users
+        if name == "projects":
+            return projects
+        if name == "reports":
+            return reports
+        raise DatabaseUnavailableError("Milestones cleanup failed.")
+
+    with (
+        patch("app.api.deps.get_collection", side_effect=_failing_cleanup_getter),
+        patch("app.services.project_service.get_collection", side_effect=_failing_cleanup_getter),
+        patch("app.core.security.get_settings", return_value=settings),
+    ):
+        resp = client.delete(f"/api/v1/projects/{proj_id}", headers=_bearer(alice, settings))
+
+    assert resp.status_code == 503
 
 
 def test_openapi_includes_project_and_existing_routes() -> None:

@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 from fastapi import APIRouter, Depends, HTTPException, status
 from pymongo.errors import DuplicateKeyError, PyMongoError
 
-from app.api.deps import get_current_user, serialize_user
+from app.api.deps import get_current_user, rate_limit_auth, serialize_user
 from app.core.security import (
     AuthConfigurationError,
     create_access_token,
@@ -27,6 +27,7 @@ router = APIRouter(prefix="/auth", tags=["Authentication"])
     response_model=UserPublicResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Register a new user account",
+    dependencies=[Depends(rate_limit_auth)],
 )
 def register_user(payload: RegisterRequest) -> UserPublicResponse:
     """Create a new user account with the `user` role and an Argon2id password hash."""
@@ -63,6 +64,7 @@ def register_user(payload: RegisterRequest) -> UserPublicResponse:
     "/login",
     response_model=TokenResponse,
     summary="Authenticate and obtain a JWT access token",
+    dependencies=[Depends(rate_limit_auth)],
 )
 def login_user(payload: LoginRequest) -> TokenResponse:
     """Verify credentials and return a signed HS256 JWT access token."""

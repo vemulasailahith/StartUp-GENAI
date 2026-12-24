@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, status
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, rate_limit_ai
 from app.api.routes.analysis import (
     _AI_ERRORS,
     _READ_ERRORS,
@@ -25,7 +25,7 @@ router = APIRouter(prefix="/finance", tags=["Financial Planning"])
 def create_project_financial_plan(
     project_id: str,
     payload: FinancialPlanRequest,
-    current_user: UserPublicResponse = Depends(get_current_user),
+    current_user: UserPublicResponse = Depends(rate_limit_ai),
 ) -> FinancialPlanResponse:
     """Compute deterministic Decimal financials, optionally add AI commentary, and save."""
     try:

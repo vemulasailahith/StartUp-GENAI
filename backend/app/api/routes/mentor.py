@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, rate_limit_ai
 from app.api.routes.analysis import (
     _AI_ERRORS,
     _READ_ERRORS,
@@ -70,7 +70,7 @@ def _handle_mentor_error(exc: Exception) -> HTTPException:
 )
 def start_mentor_conversation(
     payload: CreateConversationRequest,
-    current_user: UserPublicResponse = Depends(get_current_user),
+    current_user: UserPublicResponse = Depends(rate_limit_ai),
 ) -> MentorConversationResponse:
     """Create a general or project-linked mentor conversation with an initial AI reply."""
     try:
@@ -132,7 +132,7 @@ def read_mentor_conversation(
 def append_mentor_message(
     conversation_id: str,
     payload: SendMessageRequest,
-    current_user: UserPublicResponse = Depends(get_current_user),
+    current_user: UserPublicResponse = Depends(rate_limit_ai),
 ) -> MentorTurnResponse:
     """Generate a mentor reply and atomically append both user and assistant messages."""
     try:

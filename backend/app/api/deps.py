@@ -3,10 +3,11 @@ from typing import Any
 
 from bson import ObjectId
 from bson.errors import InvalidId
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pymongo.errors import PyMongoError
 
+from app.core.config import get_settings
 from app.core.security import (
     AuthConfigurationError,
     InvalidTokenError,
@@ -14,6 +15,7 @@ from app.core.security import (
 )
 from app.database.mongodb import DatabaseUnavailableError, get_collection
 from app.schemas.auth import Role, UserPublicResponse
+from app.services.rate_limit_service import enforce_rate_limit, extract_client_ip
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -110,3 +112,29 @@ def require_roles(
 
 
 require_admin = require_roles(Role.ADMIN)
+
+
+def rate_limit_auth(request: Request) -> None:
+    """Rate-limit unauthenticated auth endpoints (register/login) by client IP."""
+    settings = get_settings()
+    enforce_rate_limit(
+        scope="auth",
+        identifier=extract_client_ip(request),
+        max_requests=settings.rate_limit_auth_requests,
+        window_seconds=settings.rate_limit_auth_window_seconds,
+    )
+
+
+def rate_limit_ai(
+    request: Request,
+    current_user: UserPublicResponse = Depends(get_current_user),
+) -> UserPublicResponse:
+    """Rate-limit expensive AI/research endpoints by authenticated user ID."""
+    settings = get_settings()
+    enforce_rate_limit(
+        scope="ai",
+        identifier=f"user:{current_user.id}",
+        max_requests=settings.rate_limit_ai_requests,
+        window_seconds=settings.rate_limit_ai_window_seconds,
+    )
+    return current_user

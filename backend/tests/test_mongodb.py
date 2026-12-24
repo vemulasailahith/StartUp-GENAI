@@ -8,6 +8,7 @@ from pymongo.errors import ConnectionFailure, ConfigurationError
 from app.core.config import Settings
 from app.database.mongodb import (
     APPROVED_COLLECTIONS,
+    INDEX_SPECS,
     DatabaseUnavailableError,
     InvalidCollectionError,
     MongoDBManager,
@@ -37,9 +38,10 @@ class FakeCollection:
         *,
         name: str,
         unique: bool = False,
+        **kwargs,
     ) -> str:
         self.create_index_calls.append((keys, name, unique))
-        self._indexes[name] = {"key": list(keys), "unique": unique}
+        self._indexes[name] = {"key": list(keys), "unique": unique, **kwargs}
         return name
 
 
@@ -214,7 +216,7 @@ def test_index_creation_is_idempotent() -> None:
 
     second_run = manager.ensure_indexes()
     assert second_run["created"] == []
-    assert len(second_run["skipped"]) == 5
+    assert len(second_run["skipped"]) == len(INDEX_SPECS)
 
     db = manager.get_database()
     for name in APPROVED_COLLECTIONS:

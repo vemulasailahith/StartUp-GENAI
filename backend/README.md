@@ -77,6 +77,7 @@ backend/
 │       ├── milestone_service.py
 │       ├── pitch_deck_service.py
 │       ├── project_service.py
+│       ├── rate_limit_service.py
 │       ├── report_service.py
 │       └── research_service.py
 ├── tests/
@@ -88,6 +89,7 @@ backend/
 │   ├── test_canvas.py
 │   ├── test_comparison.py
 │   ├── test_dashboard.py
+│   ├── test_e2e_workflow.py
 │   ├── test_exports.py
 │   ├── test_finance.py
 │   ├── test_groq_provider.py
@@ -97,6 +99,7 @@ backend/
 │   ├── test_mongodb.py
 │   ├── test_pitch_deck.py
 │   ├── test_projects.py
+│   ├── test_rate_limiting.py
 │   ├── test_reports.py
 │   ├── test_research_competitors.py
 │   └── test_validation_swot.py
@@ -189,3 +192,28 @@ From the `backend/` directory:
 ```powershell
 pytest -v
 ```
+
+## Production Deployment (Render + MongoDB Atlas + Vercel)
+
+### Required Environment Variables
+Set these in Render Environment Variables (never commit `.env` or secrets):
+- `ENVIRONMENT=production`
+- `DEBUG=false`
+- `MONGODB_URI=<your MongoDB Atlas SRV connection string>`
+- `MONGODB_DATABASE=startupgen_ai`
+- `JWT_SECRET_KEY=<strong random secret >= 32 chars>`
+- `ALLOWED_ORIGINS=https://your-frontend.vercel.app` (exact comma-separated Vercel origins; `*` and `localhost` are rejected in production)
+- `TRUST_PROXY_HEADERS=true` (enables trusted `X-Forwarded-For` client IP resolution behind Render's edge proxy)
+- `AI_PROVIDER=groq`
+- `GROQ_API_KEY=<your GroqCloud API key>`
+- `GROQ_MODEL_ID=openai/gpt-oss-20b`
+- `TAVILY_API_KEY=<your Tavily API key>`
+- Optional rate-limit tuning: `RATE_LIMIT_ENABLED=true`, `RATE_LIMIT_AUTH_REQUESTS=10`, `RATE_LIMIT_AUTH_WINDOW_SECONDS=60`, `RATE_LIMIT_AI_REQUESTS=30`, `RATE_LIMIT_AI_WINDOW_SECONDS=60`
+
+### Render Deployment Steps
+1. Use the repository-root `render.yaml` Blueprint (or create a Python Web Service with Root Directory `backend`).
+2. Build Command: `pip install --upgrade pip && pip install -r requirements.txt`
+3. Start Command: `uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips='*'`
+4. Health Check Path: `/health` (liveness, returns HTTP `200`).
+5. Readiness Check: `GET /ready` (verifies live MongoDB Atlas ping and index readiness, returns HTTP `200` or `503`).
+6. In MongoDB Atlas Network Access, allow Render outbound IPs (or `0.0.0.0/0` with strong credentials) and ensure your Atlas user has read/write + `createIndex` permissions on `startupgen_ai`.

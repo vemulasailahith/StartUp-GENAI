@@ -18,6 +18,7 @@ APPROVED_COLLECTIONS: frozenset[str] = frozenset(
         "reports",
         "conversations",
         "milestones",
+        "rate_limits",
     }
 )
 
@@ -30,6 +31,7 @@ class IndexSpec:
     name: str
     keys: tuple[tuple[str, int], ...]
     unique: bool = False
+    expire_after_seconds: int | None = None
 
 
 INDEX_SPECS: tuple[IndexSpec, ...] = (
@@ -58,6 +60,12 @@ INDEX_SPECS: tuple[IndexSpec, ...] = (
         collection="milestones",
         name="idx_milestones_project_status",
         keys=(("project_id", ASCENDING), ("status", ASCENDING)),
+    ),
+    IndexSpec(
+        collection="rate_limits",
+        name="idx_rate_limits_expires_ttl",
+        keys=(("expires_at", ASCENDING),),
+        expire_after_seconds=0,
     ),
 )
 
@@ -234,11 +242,14 @@ class MongoDBManager:
                 skipped.append(label)
                 continue
 
-            collection.create_index(
-                list(spec.keys),
-                name=spec.name,
-                unique=spec.unique,
-            )
+            index_kwargs: dict[str, Any] = {
+                "name": spec.name,
+                "unique": spec.unique,
+            }
+            if spec.expire_after_seconds is not None:
+                index_kwargs["expireAfterSeconds"] = spec.expire_after_seconds
+
+            collection.create_index(list(spec.keys), **index_kwargs)
             existing[spec.name] = {
                 "key": list(spec.keys),
                 "unique": spec.unique,

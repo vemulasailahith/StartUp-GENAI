@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, Query, Response, status
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, rate_limit_ai
 from app.api.routes.analysis import (
     _AI_ERRORS,
     _READ_ERRORS,
@@ -29,7 +29,7 @@ def generate_project_canvas(
         default=False,
         description="Set true to regenerate even if a canvas report already exists.",
     ),
-    current_user: UserPublicResponse = Depends(get_current_user),
+    current_user: UserPublicResponse = Depends(rate_limit_ai),
 ) -> BusinessModelCanvasResponse:
     """Return an existing canvas (200) or generate and persist a new one (201)."""
     try:
@@ -52,7 +52,7 @@ def generate_project_canvas(
 )
 def read_latest_project_canvas(
     project_id: str,
-    current_user: UserPublicResponse = Depends(get_current_user),
+    current_user: UserPublicResponse = Depends(rate_limit_ai),
 ) -> BusinessModelCanvasResponse:
     """Return the most recent saved Business Model Canvas without calling AI."""
     try:

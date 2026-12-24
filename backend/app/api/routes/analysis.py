@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pymongo.errors import PyMongoError
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, rate_limit_ai
 from app.database.mongodb import DatabaseUnavailableError
 from app.schemas.analysis import (
     CompetitorAnalysisResponse,
@@ -157,7 +157,7 @@ def _handle_analysis_error(exc: Exception) -> HTTPException:
 )
 def generate_project_idea_analysis(
     project_id: str,
-    current_user: UserPublicResponse = Depends(get_current_user),
+    current_user: UserPublicResponse = Depends(rate_limit_ai),
 ) -> IdeaAnalysisResponse:
     """Run AI-powered idea analysis on an owned project and save the report."""
     try:
@@ -201,7 +201,7 @@ def generate_project_idea_validation(
         default=False,
         description="Set true to regenerate even if a validation report already exists.",
     ),
-    current_user: UserPublicResponse = Depends(get_current_user),
+    current_user: UserPublicResponse = Depends(rate_limit_ai),
 ) -> IdeaValidationResponse:
     """Return an existing validation report (200) or generate and save a new one (201)."""
     try:
@@ -224,7 +224,7 @@ def generate_project_idea_validation(
 )
 def read_latest_project_idea_validation(
     project_id: str,
-    current_user: UserPublicResponse = Depends(get_current_user),
+    current_user: UserPublicResponse = Depends(rate_limit_ai),
 ) -> IdeaValidationResponse:
     """Return the most recent saved idea validation report without calling AI."""
     try:
@@ -249,7 +249,7 @@ def generate_project_swot_analysis(
         default=False,
         description="Set true to regenerate even if a SWOT report already exists.",
     ),
-    current_user: UserPublicResponse = Depends(get_current_user),
+    current_user: UserPublicResponse = Depends(rate_limit_ai),
 ) -> SwotAnalysisResponse:
     """Return an existing SWOT report (200) or generate and save a new one (201)."""
     try:
@@ -272,7 +272,7 @@ def generate_project_swot_analysis(
 )
 def read_latest_project_swot_analysis(
     project_id: str,
-    current_user: UserPublicResponse = Depends(get_current_user),
+    current_user: UserPublicResponse = Depends(rate_limit_ai),
 ) -> SwotAnalysisResponse:
     """Return the most recent saved SWOT analysis report without calling AI."""
     try:
@@ -297,7 +297,7 @@ def generate_project_market_research(
         default=False,
         description="Set true to fetch fresh Tavily sources and regenerate.",
     ),
-    current_user: UserPublicResponse = Depends(get_current_user),
+    current_user: UserPublicResponse = Depends(rate_limit_ai),
 ) -> MarketResearchResponse:
     """Return existing market research (200) or retrieve Tavily sources + synthesize (201)."""
     try:
@@ -320,7 +320,7 @@ def generate_project_market_research(
 )
 def read_latest_project_market_research(
     project_id: str,
-    current_user: UserPublicResponse = Depends(get_current_user),
+    current_user: UserPublicResponse = Depends(rate_limit_ai),
 ) -> MarketResearchResponse:
     """Return the most recent saved market research report without calling Tavily or AI."""
     try:
@@ -345,7 +345,7 @@ def generate_project_competitor_analysis(
         default=False,
         description="Set true to fetch fresh Tavily sources and regenerate.",
     ),
-    current_user: UserPublicResponse = Depends(get_current_user),
+    current_user: UserPublicResponse = Depends(rate_limit_ai),
 ) -> CompetitorAnalysisResponse:
     """Return existing competitor analysis (200) or retrieve Tavily sources + synthesize (201)."""
     try:
@@ -368,7 +368,7 @@ def generate_project_competitor_analysis(
 )
 def read_latest_project_competitor_analysis(
     project_id: str,
-    current_user: UserPublicResponse = Depends(get_current_user),
+    current_user: UserPublicResponse = Depends(rate_limit_ai),
 ) -> CompetitorAnalysisResponse:
     """Return the most recent saved competitor analysis report without calling Tavily or AI."""
     try:

@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, Query, Response, status
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, rate_limit_ai
 from app.api.routes.analysis import (
     _AI_ERRORS,
     _READ_ERRORS,
@@ -32,7 +32,7 @@ def generate_project_business_plan(
             "even if a business plan already exists."
         ),
     ),
-    current_user: UserPublicResponse = Depends(get_current_user),
+    current_user: UserPublicResponse = Depends(rate_limit_ai),
 ) -> BusinessPlanResponse:
     """Return an existing plan (200) or generate and save a new one (201)."""
     try:
@@ -55,7 +55,7 @@ def generate_project_business_plan(
 )
 def read_latest_project_business_plan(
     project_id: str,
-    current_user: UserPublicResponse = Depends(get_current_user),
+    current_user: UserPublicResponse = Depends(rate_limit_ai),
 ) -> BusinessPlanResponse:
     """Return the most recent saved business plan without calling AI."""
     try:
