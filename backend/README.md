@@ -2,9 +2,9 @@
 
 Modular monolithic FastAPI backend for **StartupGen AI**, an AI-based startup idea validation and business plan generator.
 
-> **Current status:** Phase 11 complete (12-section Business Plan generation reusing saved upstream reports, verbatim Phase 10 financials, and verified research citations).
+> **Current status:** Phase 12 complete (AI Mentor conversations and 10-slide Pitch Deck generation reusing saved upstream reports, verbatim Phase 10 financials, and verified research citations).
 
-## Tech Stack (Phase 11)
+## Tech Stack (Phase 12)
 
 - Python 3.11+
 - FastAPI
@@ -34,6 +34,8 @@ backend/
 │   │       ├── canvas.py
 │   │       ├── dashboard.py
 │   │       ├── finance.py
+│   │       ├── mentor.py
+│   │       ├── pitch_deck.py
 │   │       └── projects.py
 │   ├── core/
 │   │   ├── __init__.py
@@ -50,6 +52,8 @@ backend/
 │   │   ├── canvas.py
 │   │   ├── dashboard.py
 │   │   ├── finance.py
+│   │   ├── mentor.py
+│   │   ├── pitch_deck.py
 │   │   └── project.py
 │   └── services/
 │       ├── __init__.py
@@ -59,10 +63,13 @@ backend/
 │       ├── canvas_service.py
 │       ├── dashboard_service.py
 │       ├── financial_service.py
+│       ├── mentor_service.py
+│       ├── pitch_deck_service.py
 │       ├── project_service.py
 │       └── research_service.py
 ├── tests/
 │   ├── __init__.py
+│   ├── test_ai_service_extensions.py
 │   ├── test_analysis.py
 │   ├── test_auth.py
 │   ├── test_business_plan.py
@@ -71,7 +78,9 @@ backend/
 │   ├── test_finance.py
 │   ├── test_groq_provider.py
 │   ├── test_health.py
+│   ├── test_mentor.py
 │   ├── test_mongodb.py
+│   ├── test_pitch_deck.py
 │   ├── test_projects.py
 │   ├── test_research_competitors.py
 │   └── test_validation_swot.py
@@ -133,6 +142,13 @@ uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 - `GET /api/v1/finance/{project_id}` — Retrieve the latest saved financial plan snapshot without calling AI (`200`)
 - `POST /api/v1/business-plan/{project_id}` — Generate (`201`) or reuse (`200`) a 12-section business plan from saved upstream reports (`force_refresh=true` to regenerate)
 - `GET /api/v1/business-plan/{project_id}` — Retrieve the latest saved business plan without calling AI (`200`)
+- `POST /api/v1/mentor/conversations` — Start a general or project-linked AI Mentor conversation (`201`)
+- `GET /api/v1/mentor/conversations` — List the authenticated user's AI Mentor conversations (`project_id`, `page`, `limit`)
+- `GET /api/v1/mentor/conversations/{conversation_id}` — Retrieve an owned AI Mentor conversation with full ordered history (`200`)
+- `POST /api/v1/mentor/conversations/{conversation_id}/messages` — Send a follow-up question and atomically persist both turns (`200`; `409` on conflict or message cap)
+- `DELETE /api/v1/mentor/conversations/{conversation_id}` — Delete an owned AI Mentor conversation (`204`)
+- `POST /api/v1/pitch-deck/{project_id}` — Generate (`201`) or reuse (`200`) a 10-slide pitch deck from saved upstream reports (`force_refresh=true` to regenerate)
+- `GET /api/v1/pitch-deck/{project_id}` — Retrieve the latest saved pitch deck without calling AI (`200`)
 - `GET /docs` — Swagger UI interactive API documentation
 - `GET /redoc` — ReDoc API documentation
 - `GET /openapi.json` — OpenAPI JSON schema

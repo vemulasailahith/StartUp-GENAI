@@ -428,6 +428,63 @@ class AIService:
 
         return validated, model_id
 
+    def generate_chat_reply(
+        self,
+        *,
+        messages: list[dict[str, str]],
+        temperature: float = 0.4,
+        max_tokens: int | None = None,
+    ) -> tuple[str, str]:
+        """Generate a plain-text chat completion from ordered role/content messages."""
+        if not messages:
+            raise ValueError("Messages must not be empty.")
+
+        normalized_messages: list[dict[str, str]] = []
+        for msg in messages:
+            role = str(msg.get("role", "")).strip().lower()
+            content = str(msg.get("content", "")).strip()
+            if role not in {"system", "user", "assistant"} or not content:
+                raise ValueError(
+                    "Each message must have a valid role and non-empty content."
+                )
+            normalized_messages.append({"role": role, "content": content})
+
+        (
+            api_key,
+            model_id,
+            base_url,
+            timeout_seconds,
+            max_retries,
+            default_max_tokens,
+        ) = self._get_validated_config()
+
+        resolved_max_tokens = (
+            default_max_tokens if max_tokens is None else max_tokens
+        )
+        if resolved_max_tokens < 1:
+            raise ValueError("max_tokens must be a positive integer.")
+        resolved_max_tokens = min(resolved_max_tokens, 8192)
+
+        payload: dict[str, Any] = {
+            "model": model_id,
+            "messages": normalized_messages,
+            "temperature": temperature,
+            "max_tokens": resolved_max_tokens,
+        }
+
+        envelope = self._request_completion(
+            url=f"{base_url}/chat/completions",
+            api_key=api_key,
+            payload=payload,
+            timeout_seconds=timeout_seconds,
+            max_retries=max_retries,
+        )
+        raw_text = self._extract_message_text(envelope)
+        cleaned = _THINK_BLOCK_RE.sub("", raw_text).strip()
+        if not cleaned:
+            raise AIMalformedResponseError("AI response was empty.")
+        return cleaned, model_id
+
 
 ai_service = AIService()
 
@@ -754,4 +811,165 @@ def generate_business_plan(
         user_prompt=user_prompt,
         schema=BusinessPlanAIOutput,
         max_tokens=3000,
+    )
+
+
+def build_mentor_messages(
+    *,
+    history: list[dict[str, str]],
+    user_message: str,
+    project: ProjectResponse | None = None,
+    topic: str | None = None,
+) -> list[dict[str, str]]:
+    """Build ordered system, history, and user messages for the AI Mentor."""
+    cleaned_user_message = user_message.strip()
+    if not cleaned_user_message:
+        raise ValueError("Mentor user message must not be empty.")
+
+    system_parts = [
+        (
+            "You are a pragmatic, experienced startup mentor advising early-stage "
+            "founders. You help with:\n"
+            "- General startup strategy and execution questions\n"
+            "- Plain-language explanations of entrepreneurship terminology\n"
+            "- Evaluating and suggesting suitable business models\n"
+            "- Building realistic startup roadmaps and actionable milestones\n"
+            "- Discussing funding avenues and investor preparation\n\n"
+            "STRICT RULES:\n"
+            "- Clearly distinguish general mentoring guidance and assumptions from verified facts.\n"
+            "- Do NOT invent live market statistics, confirmed investors, guaranteed funding, "
+            "or guaranteed financial returns.\n"
+            "- Keep responses concise, structured, and actionable."
+        )
+    ]
+
+    if topic and topic.strip():
+        system_parts.append(f"Current focus topic: {topic.strip()}.")
+
+    if project is not None:
+        system_parts.append(
+            "Linked startup project context (user-provided):\n"
+            + _format_project_context(project)
+        )
+
+    messages: list[dict[str, str]] = [
+        {"role": "system", "content": "\n\n".join(system_parts)}
+    ]
+    for item in history:
+        role = str(item.get("role", "")).strip().lower()
+        content = str(item.get("content", "")).strip()
+        if role in {"user", "assistant"} and content:
+            messages.append({"role": role, "content": content})
+
+    messages.append({"role": "user", "content": cleaned_user_message})
+    return messages
+
+
+def generate_mentor_reply(
+    *,
+    history: list[dict[str, str]],
+    user_message: str,
+    project: ProjectResponse | None = None,
+    topic: str | None = None,
+    max_tokens: int = 1200,
+) -> tuple[str, str]:
+    """Generate a grounded AI Mentor reply and return (reply_text, model_id)."""
+    messages = build_mentor_messages(
+        history=history,
+        user_message=user_message,
+        project=project,
+        topic=topic,
+    )
+    return ai_service.generate_chat_reply(
+        messages=messages,
+        max_tokens=max_tokens,
+    )
+
+
+def build_pitch_deck_prompts(
+    *,
+    project: ProjectResponse,
+    upstream_context: dict[str, Any],
+    available_sources: list[SourceReference],
+    missing_reports: list[str],
+) -> tuple[str, str]:
+    """Build compact grounded prompts for a 10-slide investor pitch deck."""
+    system_prompt = (
+        "You are a startup fundraising advisor drafting a concise, structured "
+        "10-slide pitch deck grounded strictly in the provided project details "
+        "and saved upstream reports. Return ONLY a single valid JSON object with "
+        "no extra text or markdown fences.\n"
+        "STRICT RULES:\n"
+        "- Do NOT invent competitors, market statistics, customer traction, "
+        "citations, URLs, or financial figures.\n"
+        "- Mark missing upstream information explicitly as unavailable rather "
+        "than fabricating details.\n"
+        "- For `financial_overview`, use ONLY figures from `financial_plan` if "
+        "provided; if marked NOT PROVIDED, explicitly state that financial "
+        "projections have not yet been calculated.\n"
+        "- Every URL in `cited_source_urls` MUST be copied verbatim from the "
+        "available source URL list. If no sources are provided, return [].\n"
+        "- Clearly separate retrieved research findings, AI suggestions, and "
+        "assumptions.\n\n"
+        "Each slide object MUST contain:\n"
+        '- "slide_number": integer (1-10)\n'
+        '- "title": concise slide title string\n'
+        '- "headline": single takeaway string\n'
+        '- "bullet_points": array of 1-8 concise strings\n'
+        '- "speaker_notes": concise presenter notes string\n\n'
+        "Required top-level JSON keys:\n"
+        '- "title_and_overview": slide 1 object (Title and startup overview)\n'
+        '- "problem": slide 2 object (Problem)\n'
+        '- "solution": slide 3 object (Solution)\n'
+        '- "product_or_service": slide 4 object (Product or service)\n'
+        '- "target_market_and_opportunity": slide 5 object (Target market and opportunity)\n'
+        '- "competitor_analysis": slide 6 object (Competitor analysis)\n'
+        '- "business_model": slide 7 object (Business model)\n'
+        '- "financial_overview": slide 8 object (Financial overview)\n'
+        '- "growth_strategy": slide 9 object (Growth strategy)\n'
+        '- "investor_summary": slide 10 object (Investor summary)\n'
+        '- "research_findings": array of 0-12 strings (only from provided sources)\n'
+        '- "ai_suggestions": array of 1-12 strings\n'
+        '- "assumptions_and_limitations": array of 1-12 strings\n'
+        '- "cited_source_urls": array of URLs copied verbatim from available sources'
+    )
+
+    source_lines = (
+        "\n".join(f"- {s.title}: {s.url}" for s in available_sources)
+        if available_sources
+        else "NONE (return cited_source_urls as [])"
+    )
+    missing_line = ", ".join(missing_reports) if missing_reports else "None"
+
+    user_prompt = (
+        "Startup project:\n"
+        + _format_project_context(project)
+        + f"\nMissing upstream reports: {missing_line}\n"
+        + f"\nSaved upstream report context (compact):\n{json.dumps(upstream_context, ensure_ascii=False)}\n"
+        + f"\nAvailable source URLs for citation:\n{source_lines}"
+    )
+    return system_prompt, user_prompt
+
+
+def generate_pitch_deck(
+    *,
+    project: ProjectResponse,
+    upstream_context: dict[str, Any],
+    available_sources: list[SourceReference],
+    missing_reports: list[str],
+    schema: type[T],
+    max_tokens: int = 2800,
+) -> tuple[T, str]:
+    """Generate a validated 10-slide pitch deck using the supplied schema."""
+    system_prompt, user_prompt = build_pitch_deck_prompts(
+        project=project,
+        upstream_context=upstream_context,
+        available_sources=available_sources,
+        missing_reports=missing_reports,
+    )
+    return ai_service.generate_structured_json(
+        system_prompt=system_prompt,
+        user_prompt=user_prompt,
+        schema=schema,
+        max_tokens=max_tokens,
     )

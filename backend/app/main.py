@@ -14,6 +14,8 @@ from app.api.routes.business_plan import router as business_plan_router
 from app.api.routes.canvas import router as canvas_router
 from app.api.routes.dashboard import router as dashboard_router
 from app.api.routes.finance import router as finance_router
+from app.api.routes.mentor import router as mentor_router
+from app.api.routes.pitch_deck import router as pitch_deck_router
 from app.api.routes.projects import router as projects_router
 from app.core.config import get_settings
 from app.database.mongodb import mongodb
@@ -127,6 +129,8 @@ def create_app() -> FastAPI:
     application.include_router(business_plan_router, prefix=settings.api_v1_prefix)
     application.include_router(canvas_router, prefix=settings.api_v1_prefix)
     application.include_router(finance_router, prefix=settings.api_v1_prefix)
+    application.include_router(mentor_router, prefix=settings.api_v1_prefix)
+    application.include_router(pitch_deck_router, prefix=settings.api_v1_prefix)
 
     return application
 
