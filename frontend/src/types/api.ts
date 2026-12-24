@@ -30,6 +30,12 @@ export interface TokenResponse {
   expires_in: number
 }
 
+export interface DemoInfoResponse {
+  enabled: boolean
+  email: string | null
+  full_name: string | null
+}
+
 export interface UserPublicResponse {
   id: string
   email: string

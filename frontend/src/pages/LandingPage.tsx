@@ -1,14 +1,13 @@
 import {
   ArrowRight,
-  ArrowUpRight,
   BarChart3,
-  Check,
+  CheckCircle2,
   FileText,
   Globe,
   Layers,
+  LayoutGrid,
   Menu,
   ShieldCheck,
-  Smartphone,
   Sparkles,
   TrendingUp,
   Users,
@@ -17,73 +16,69 @@ import {
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { BrandMark } from '../components/BrandMark'
-import { MiniPurpleChart, Sparkline } from '../components/Charts'
 import { useAuth } from '../context/AuthContext'
-import { api } from '../lib/api'
+import { api, backendUrl } from '../lib/api'
 
-const WORKFLOW_STEPS = [
+const PIPELINE_STEPS = [
   {
     step: '01',
     title: 'Idea Analysis',
-    desc: 'Structured executive summary, problem/solution framing, risks, and feasibility score.',
+    desc: 'Executive summary, problem-solution framing, audience, risks, and feasibility score.',
     icon: Sparkles,
-    tint: 'bg-[#FDECE6] text-[#DE6B47]',
   },
   {
     step: '02',
     title: 'Idea Validation',
     desc: 'Problem-solution fit, strengths, weaknesses, assumptions, and validation score.',
     icon: ShieldCheck,
-    tint: 'bg-[#ECFAD4] text-[#4F7F0F]',
   },
   {
     step: '03',
     title: 'SWOT Matrix',
-    desc: 'Actionable four-quadrant analysis with strategic recommendations.',
+    desc: 'Structured four-quadrant analysis paired with strategic recommendations.',
     icon: Layers,
-    tint: 'bg-[#EEEAFD] text-[#6E56CF]',
   },
   {
     step: '04',
     title: 'Market Research',
-    desc: 'Tavily-grounded web sources, customer personas, trends, and verified citations.',
+    desc: 'Live Tavily web search with customer personas, trends, and verified source URLs.',
     icon: Globe,
-    tint: 'bg-[#FDF3DF] text-[#B97A18]',
   },
   {
     step: '05',
     title: 'Competitors',
-    desc: 'Benchmarked rivals, strengths/weaknesses, differentiation angles, and source links.',
+    desc: 'Benchmarked rivals, strengths, weaknesses, and differentiation opportunities.',
     icon: Users,
-    tint: 'bg-[#E6F8EE] text-[#0E7A45]',
   },
   {
     step: '06',
     title: 'Business Model Canvas',
-    desc: 'Complete 9-block visual strategy canvas ready for iteration and review.',
-    icon: Layers,
-    tint: 'bg-[#EEEAFD] text-[#6E56CF]',
+    desc: 'Complete 9-block visual strategy canvas ready for team review and iteration.',
+    icon: LayoutGrid,
   },
   {
     step: '07',
     title: 'Financial Plan',
-    desc: 'Deterministic Python Decimal math for break-even, margins, and 3 sales scenarios.',
+    desc: 'Exact Python Decimal math for break-even units, margins, and 3 revenue scenarios.',
     icon: BarChart3,
-    tint: 'bg-[#ECFAD4] text-[#4F7F0F]',
   },
   {
     step: '08',
-    title: '12-Section Business Plan',
-    desc: 'Cohesive investor plan reusing upstream reports, financials, and verified citations.',
+    title: '12-Section Plan',
+    desc: 'Investor-ready plan synthesizing upstream reports, financials, and citations.',
     icon: FileText,
-    tint: 'bg-[#FDECE6] text-[#DE6B47]',
   },
 ]
+
+const PREVIEW_TABS = ['Overview', 'Canvas', 'Financials'] as const
 
 export function LandingPage() {
   const { user } = useAuth()
   const [menuOpen, setMenuOpen] = useState(false)
-  const [apiStatus, setApiStatus] = useState<'checking' | 'ready' | 'degraded' | 'offline'>('checking')
+  const [previewTab, setPreviewTab] = useState<(typeof PREVIEW_TABS)[number]>('Overview')
+  const [apiStatus, setApiStatus] = useState<'checking' | 'ready' | 'degraded' | 'offline'>(
+    'checking'
+  )
 
   useEffect(() => {
     let alive = true
@@ -106,45 +101,74 @@ export function LandingPage() {
   }, [])
 
   return (
-    <div className="min-h-screen bg-white text-[#111318] overflow-x-clip">
-      {/* Floating Black Pill Navbar (Payline aesthetic) */}
-      <header className="sticky top-4 z-40 px-4 sm:px-6 lg:px-10">
-        <nav className="mx-auto max-w-[1320px] rounded-full bg-[#0E0F12] text-white px-4 sm:px-5 py-2.5 flex items-center justify-between shadow-float">
+    <div className="min-h-screen bg-white text-[#0F1117] flex flex-col">
+      {/* Clean Sticky Frosted Navbar */}
+      <header className="sticky top-0 z-40 bg-white/85 backdrop-blur-md border-b border-[#ECEEF3]">
+        <div className="mx-auto max-w-[1240px] h-16 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
           <Link to="/" className="flex items-center gap-2.5 shrink-0">
-            <BrandMark size={34} />
-            <span className="font-display font-bold tracking-[0.18em] text-sm uppercase">
+            <BrandMark size={30} />
+            <span className="font-display font-bold tracking-[0.12em] text-sm uppercase text-[#0F1117]">
               StartupGen
             </span>
           </Link>
 
-          <div className="hidden md:flex items-center gap-8 text-sm text-[#D6DAE4]">
-            <a href="#features" className="hover:text-[#C8F928] transition">Features</a>
-            <a href="#workflow" className="hover:text-[#C8F928] transition">Workflow</a>
-            <a href="#download" className="hover:text-[#C8F928] transition">Workspace</a>
-            <a href="#contact" className="hover:text-[#C8F928] transition">Contact</a>
-          </div>
+          <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-[#525866]">
+            <a href="#preview" className="hover:text-[#0F1117] transition">
+              Product
+            </a>
+            <a href="#pipeline" className="hover:text-[#0F1117] transition">
+              Pipeline
+            </a>
+            <a href="#architecture" className="hover:text-[#0F1117] transition">
+              Platform
+            </a>
+          </nav>
 
-          <div className="hidden md:flex items-center gap-2.5">
+          <div className="hidden md:flex items-center gap-3">
+            <span
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#F6F7F9] border border-[#E6E8EF] px-3 py-1 text-[11px] font-medium text-[#525866]"
+              title="Live backend connectivity check"
+            >
+              <span
+                className={`w-1.5 h-1.5 rounded-full ${
+                  apiStatus === 'ready'
+                    ? 'bg-[#22C55E]'
+                    : apiStatus === 'degraded'
+                      ? 'bg-[#F59E0B]'
+                      : apiStatus === 'offline'
+                        ? 'bg-[#EF4444]'
+                        : 'bg-[#868C98] animate-pulse'
+                }`}
+              />
+              {apiStatus === 'ready'
+                ? 'API Online'
+                : apiStatus === 'degraded'
+                  ? 'DB Degraded'
+                  : apiStatus === 'offline'
+                    ? 'API Offline'
+                    : 'Checking'}
+            </span>
+
             {user ? (
               <Link
                 to="/dashboard"
-                className="rounded-full bg-[#C8F928] px-5 py-2.5 text-sm font-semibold text-[#151621] hover:bg-[#d6ff52] transition inline-flex items-center gap-1.5"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#0C0D12] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1E2130] transition"
               >
-                Open Workspace <ArrowRight className="w-4 h-4" />
+                Open Workspace <ArrowRight className="w-3.5 h-3.5 text-[#C6F432]" />
               </Link>
             ) : (
               <>
                 <Link
                   to="/login"
-                  className="rounded-full border border-[#C8F928]/60 px-5 py-2 text-sm font-medium text-white hover:border-[#C8F928] transition"
+                  className="rounded-xl px-3.5 py-2 text-xs font-semibold text-[#525866] hover:text-[#0F1117] transition"
                 >
                   Sign In
                 </Link>
                 <Link
                   to="/register"
-                  className="rounded-full bg-[#C8F928] px-5 py-2.5 text-sm font-semibold text-[#151621] hover:bg-[#d6ff52] transition"
+                  className="rounded-xl bg-[#0C0D12] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1E2130] transition"
                 >
-                  Create Account
+                  Get Started
                 </Link>
               </>
             )}
@@ -153,40 +177,57 @@ export function LandingPage() {
           <button
             type="button"
             onClick={() => setMenuOpen((v) => !v)}
-            className="md:hidden w-10 h-10 rounded-full bg-white/10 flex items-center justify-center text-white"
+            className="md:hidden w-9 h-9 rounded-xl border border-[#E6E8EF] flex items-center justify-center"
             aria-label="Toggle menu"
           >
-            {menuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+            {menuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
           </button>
-        </nav>
+        </div>
 
         {menuOpen && (
-          <div className="md:hidden mx-auto max-w-[1320px] mt-2 rounded-3xl bg-[#151621] text-white p-5 shadow-float flex flex-col gap-4">
-            <a href="#features" onClick={() => setMenuOpen(false)} className="text-sm text-[#D6DAE4]">Features</a>
-            <a href="#workflow" onClick={() => setMenuOpen(false)} className="text-sm text-[#D6DAE4]">Workflow</a>
-            <a href="#download" onClick={() => setMenuOpen(false)} className="text-sm text-[#D6DAE4]">Workspace</a>
-            <a href="#contact" onClick={() => setMenuOpen(false)} className="text-sm text-[#D6DAE4]">Contact</a>
-            <div className="flex flex-col gap-2 pt-2 border-t border-white/10">
+          <div className="md:hidden border-t border-[#ECEEF3] bg-white px-4 py-4 space-y-3">
+            <a
+              href="#preview"
+              onClick={() => setMenuOpen(false)}
+              className="block text-sm font-medium text-[#525866]"
+            >
+              Product
+            </a>
+            <a
+              href="#pipeline"
+              onClick={() => setMenuOpen(false)}
+              className="block text-sm font-medium text-[#525866]"
+            >
+              Pipeline
+            </a>
+            <a
+              href="#architecture"
+              onClick={() => setMenuOpen(false)}
+              className="block text-sm font-medium text-[#525866]"
+            >
+              Platform
+            </a>
+            <div className="pt-2 border-t border-[#ECEEF3] flex gap-2">
               {user ? (
                 <Link
                   to="/dashboard"
-                  className="rounded-full bg-[#C8F928] px-5 py-2.5 text-center text-sm font-semibold text-[#151621]"
+                  className="flex-1 text-center rounded-xl bg-[#0C0D12] px-4 py-2.5 text-xs font-semibold text-white"
                 >
                   Open Workspace
                 </Link>
               ) : (
                 <>
                   <Link
-                    to="/login"
-                    className="rounded-full border border-[#C8F928]/60 px-5 py-2.5 text-center text-sm font-medium text-white"
+                    to="/login?demo=1"
+                    className="flex-1 text-center rounded-xl border border-[#E6E8EF] px-4 py-2.5 text-xs font-semibold text-[#0F1117]"
                   >
-                    Sign In
+                    Try Demo
                   </Link>
                   <Link
                     to="/register"
-                    className="rounded-full bg-[#C8F928] px-5 py-2.5 text-center text-sm font-semibold text-[#151621]"
+                    className="flex-1 text-center rounded-xl bg-[#0C0D12] px-4 py-2.5 text-xs font-semibold text-white"
                   >
-                    Create Account
+                    Get Started
                   </Link>
                 </>
               )}
@@ -196,239 +237,280 @@ export function LandingPage() {
       </header>
 
       {/* Hero Section */}
-      <section className="mx-auto max-w-[1320px] px-4 sm:px-6 lg:px-10 pt-14 sm:pt-20 pb-10">
-        <div className="flex flex-col items-center text-center max-w-4xl mx-auto">
-          <div className="inline-flex items-center gap-2 rounded-full border border-[#E6E8EE] bg-[#F8F9FB] px-3.5 py-1.5 text-xs font-medium text-[#5A6070] mb-6">
-            <span
-              className={`w-2 h-2 rounded-full ${
-                apiStatus === 'ready'
-                  ? 'bg-[#17B26A]'
-                  : apiStatus === 'degraded'
-                    ? 'bg-[#F79009]'
-                    : apiStatus === 'offline'
-                      ? 'bg-[#EF4444]'
-                      : 'bg-[#8A90A2] animate-pulse'
-              }`}
-            />
-            <span>
-              {apiStatus === 'ready'
-                ? 'FastAPI Backend & MongoDB Connected'
-                : apiStatus === 'degraded'
-                  ? 'Backend Online (Database Degraded)'
-                  : apiStatus === 'offline'
-                    ? 'Backend Offline — Start uvicorn on :8000'
-                    : 'Checking backend status...'}
-            </span>
-          </div>
+      <section className="relative bg-hero-glow">
+        <div className="absolute inset-0 bg-dot-grid [mask-image:linear-gradient(to_bottom,black_30%,transparent_90%)] pointer-events-none" />
+        <div className="relative mx-auto max-w-[1240px] px-4 sm:px-6 lg:px-8 pt-16 sm:pt-22 pb-16">
+          <div className="max-w-3xl mx-auto text-center">
+            <div className="inline-flex items-center gap-2 rounded-full bg-white border border-[#E6E8EF] px-3.5 py-1.5 text-xs font-medium text-[#525866] shadow-card mb-6">
+              <span className="inline-block w-2 h-2 rounded-full bg-[#C6F432] ring-4 ring-[#C6F432]/30" />
+              <span>AI Validation · Tavily Research · Decimal Financials</span>
+            </div>
 
-          <h1 className="font-display text-4xl sm:text-6xl lg:text-[66px] font-semibold tracking-[-0.035em] leading-[1.06] text-[#111318]">
-            Revolutionizing startup validation for a better tomorrow. Today.
-          </h1>
-
-          <p className="mt-5 max-w-2xl text-base sm:text-lg text-[#5A6070] leading-relaxed">
-            Turn raw ideas into Tavily-grounded market research, 9-block Business Model Canvases,
-            deterministic financial scenarios, and 12-section investor-ready business plans.
-          </p>
-
-          <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-            <Link
-              to={user ? '/dashboard' : '/register'}
-              className="rounded-full bg-[#0E0F12] px-8 py-3.5 text-sm font-semibold text-white hover:bg-[#232536] transition shadow-card"
-            >
-              {user ? 'Go to Dashboard' : 'Get Started'}
-            </Link>
-            <a
-              href="#workflow"
-              className="rounded-full border border-[#111318] bg-white px-8 py-3.5 text-sm font-medium text-[#111318] hover:bg-[#F8F9FB] transition"
-            >
-              Learn more
-            </a>
-          </div>
-        </div>
-
-        {/* Peeking Dark-Bezel Dashboard Preview + Floating Payline Cards */}
-        <div id="features" className="relative mt-14 sm:mt-20 max-w-[1180px] mx-auto pb-6">
-          {/* Left floating cards (desktop) */}
-          <div className="hidden lg:flex flex-col gap-4 absolute -left-6 top-10 z-20 w-[240px]">
-            <div className="inline-flex self-end items-center gap-2 rounded-full bg-white border border-[#E6E8EE] px-4 py-2.5 shadow-float">
-              <span className="w-6 h-6 rounded-full bg-[#C8F928] text-[#151621] flex items-center justify-center">
-                <Check className="w-3.5 h-3.5 stroke-[2.6]" />
+            <h1 className="font-display text-4xl sm:text-5xl lg:text-[60px] font-bold tracking-[-0.035em] leading-[1.07] text-[#0F1117]">
+              From raw startup idea to{' '}
+              <span className="relative inline-block">
+                <span className="relative z-10">investor-ready plan</span>
+                <span className="absolute bottom-1 left-0 right-0 h-3 bg-[#C6F432]/70 -z-0 rounded-sm" />
               </span>
-              <span className="text-xs font-bold text-[#111318]">+86 Feasibility</span>
-            </div>
+            </h1>
 
-            <div className="rounded-2xl bg-white border border-[#E6E8EE] px-4 py-3 shadow-float flex items-center gap-3 -rotate-2">
-              <div className="w-9 h-9 rounded-xl bg-[#EEEAFD] text-[#6E56CF] flex items-center justify-center shrink-0">
-                <Globe className="w-4 h-4" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-xs font-semibold text-[#111318]">Tavily Research</p>
-                <p className="text-[10px] text-[#8A90A2]">Verified web citations</p>
-              </div>
-            </div>
+            <p className="mt-6 max-w-2xl mx-auto text-base sm:text-lg text-[#525866] leading-relaxed">
+              Validate problem-solution fit, ground market research in live citations, model
+              exact break-even economics, and export a cohesive 12-section business plan inside
+              one structured founder workspace.
+            </p>
 
-            <div className="rounded-2xl bg-white border border-[#E6E8EE] p-4 shadow-float rotate-1">
-              <div className="flex items-center gap-2.5 mb-3">
-                <div className="w-9 h-9 rounded-full bg-[#FDECE6] text-[#DE6B47] font-bold text-xs flex items-center justify-center">
-                  AI
-                </div>
-                <div>
-                  <p className="text-xs font-semibold text-[#111318]">FinTech SaaS MVP</p>
-                  <p className="text-[10px] text-[#8A90A2]">12-section plan</p>
-                </div>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="rounded-full bg-[#C8F928] px-2.5 py-0.5 text-[10px] font-bold text-[#151621]">
-                  Validated
-                </span>
-                <span className="text-[10px] font-semibold text-[#5A6070]">SWOT · BMC</span>
-              </div>
+            <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+              <Link
+                to={user ? '/dashboard' : '/register'}
+                className="inline-flex items-center gap-2 rounded-xl bg-[#0C0D12] px-6 py-3.5 text-sm font-semibold text-white hover:bg-[#1E2130] transition shadow-card"
+              >
+                <span>{user ? 'Open Dashboard' : 'Start Free Workspace'}</span>
+                <ArrowRight className="w-4 h-4 text-[#C6F432]" />
+              </Link>
+              <Link
+                to="/login?demo=1"
+                className="inline-flex items-center gap-2 rounded-xl bg-[#C6F432] px-6 py-3.5 text-sm font-bold text-[#0C0D12] hover:bg-[#d6f863] transition shadow-card"
+              >
+                <Sparkles className="w-4 h-4" />
+                <span>Try Live Demo Account</span>
+              </Link>
             </div>
           </div>
 
-          {/* Right floating cards (desktop) */}
-          <div className="hidden lg:flex flex-col gap-4 absolute -right-6 top-6 z-20 w-[230px]">
-            <div className="rotate-2">
-              <MiniPurpleChart
-                title="Average spend in half a year"
-                values={[28, 66, 38, 86, 52, 40]}
-                labels={['Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']}
-              />
-            </div>
-
-            <div className="rounded-2xl bg-white border border-[#E6E8EE] p-4 shadow-float -rotate-1">
-              <div className="flex -space-x-2 mb-3">
-                {['#DE6B47', '#6E56CF', '#17B26A'].map((color, idx) => (
-                  <div
-                    key={color}
-                    className="w-8 h-8 rounded-full border-2 border-white flex items-center justify-center text-[10px] font-bold text-white"
-                    style={{ backgroundColor: color }}
-                  >
-                    {['AR', 'MK', 'TG'][idx]}
-                  </div>
-                ))}
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-medium text-[#5A6070]">Share pitch deck</span>
-                <span className="w-6 h-6 rounded-full bg-[#C8F928] flex items-center justify-center text-[#151621]">
-                  <ArrowUpRight className="w-3.5 h-3.5" />
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {/* Main Dashboard Bezel (Eduplex inside Payline frame) */}
-          <div className="mx-auto max-w-[900px] rounded-[30px] bg-[#0E0F12] p-2.5 sm:p-3.5 shadow-float">
-            <div className="rounded-[22px] bg-[#F8F9FB] overflow-hidden grid grid-cols-1 sm:grid-cols-[175px_1fr] min-h-[340px]">
-              {/* Mini Dark Sidebar */}
-              <div className="hidden sm:flex flex-col justify-between bg-[#151621] p-4 text-white">
-                <div>
-                  <div className="flex items-center gap-2 mb-6 px-1">
-                    <BrandMark size={24} />
-                    <span className="text-[11px] font-bold tracking-[0.14em] uppercase">
-                      StartupGen
-                    </span>
-                  </div>
-                  <div className="flex flex-col gap-1.5 text-xs">
-                    {['Dashboard', 'Projects', 'Validation', 'Research', 'Canvas', 'Finance'].map(
-                      (item, idx) => (
-                        <div
-                          key={item}
-                          className={`rounded-xl px-3 py-2 font-medium ${
-                            idx === 0
-                              ? 'bg-[#C8F928] text-[#151621] font-semibold'
-                              : 'text-[#9EA5B8]'
-                          }`}
-                        >
-                          {item}
-                        </div>
-                      )
-                    )}
-                  </div>
+          {/* Clean, Uncluttered Interactive Product Preview */}
+          <div id="preview" className="mt-14 sm:mt-16 max-w-[1060px] mx-auto">
+            <div className="rounded-2xl sm:rounded-3xl bg-[#0C0D12] p-2 sm:p-3 shadow-float border border-[#1E2030]">
+              {/* Browser Top Bar */}
+              <div className="flex items-center justify-between gap-4 px-3 pb-2.5 pt-1">
+                <div className="flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#3A3D4D]" />
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#3A3D4D]" />
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#3A3D4D]" />
                 </div>
-                <div className="rounded-2xl bg-[#C8F928] p-3 text-[#151621]">
-                  <p className="text-[10px] font-bold uppercase tracking-wider">AI Ready</p>
-                  <p className="text-xs font-semibold mt-0.5 leading-snug">Export 12-section plan</p>
-                </div>
-              </div>
-
-              {/* Mini Main Panel */}
-              <div className="p-4 sm:p-6 flex flex-col gap-4">
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-base sm:text-xl font-semibold text-[#111318]">
-                    Welcome back, Founder 👋
-                  </h2>
-                  <div className="inline-flex items-center gap-2 rounded-full bg-white border border-[#E6E8EE] px-2.5 py-1 text-[11px] font-medium">
-                    <span className="w-5 h-5 rounded-full bg-[#C8F928]" />
-                    <span className="hidden sm:inline">Workspace Live</span>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  {[
-                    {
-                      label: 'Available capital',
-                      value: '₹12,48,050',
-                      delta: '+12.4%',
-                      deltaColor: 'text-[#17B26A]',
-                      color: '#17B26A',
-                      pts: [10, 14, 12, 22, 19, 28, 30],
-                    },
-                    {
-                      label: 'Projected revenue',
-                      value: '₹4,83,200',
-                      delta: '+8.1%',
-                      deltaColor: 'text-[#EE46BC]',
-                      color: '#EE46BC',
-                      pts: [24, 19, 26, 15, 22, 16, 20],
-                    },
-                    {
-                      label: 'Monthly fees & fixed',
-                      value: '₹32,040',
-                      delta: '-2.7%',
-                      deltaColor: 'text-[#F79009]',
-                      color: '#F79009',
-                      pts: [14, 18, 22, 16, 20, 15, 13],
-                    },
-                  ].map((kpi) => (
-                    <div
-                      key={kpi.label}
-                      className="rounded-2xl bg-white border border-[#E6E8EE] p-3.5 shadow-card"
+                <div className="inline-flex items-center rounded-lg bg-white/[0.06] p-0.5">
+                  {PREVIEW_TABS.map((tab) => (
+                    <button
+                      key={tab}
+                      type="button"
+                      onClick={() => setPreviewTab(tab)}
+                      className={`rounded-md px-3 py-1 text-[11px] font-semibold transition cursor-pointer ${
+                        previewTab === tab
+                          ? 'bg-[#C6F432] text-[#0C0D12]'
+                          : 'text-[#9AA1B2] hover:text-white'
+                      }`}
                     >
-                      <p className="text-[10px] font-medium text-[#8A90A2]">{kpi.label}</p>
-                      <div className="flex items-baseline gap-1.5 mt-1 mb-2">
-                        <span className="text-base font-bold text-[#111318]">{kpi.value}</span>
-                        <span className={`text-[10px] font-semibold ${kpi.deltaColor}`}>
-                          {kpi.delta}
-                        </span>
-                      </div>
-                      <Sparkline points={kpi.pts} color={kpi.color} height={24} />
-                    </div>
+                      {tab}
+                    </button>
                   ))}
                 </div>
+                <span className="hidden sm:inline text-[11px] font-mono text-[#6D7384]">
+                  app.startupgen.ai
+                </span>
+              </div>
 
-                <div className="rounded-2xl bg-white border border-[#E6E8EE] p-4 shadow-card">
-                  <div className="flex items-center justify-between mb-3">
-                    <span className="text-xs font-semibold text-[#111318]">
-                      Deterministic financial scenarios
-                    </span>
-                    <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#4F7F0F] bg-[#ECFAD4] rounded-full px-2 py-0.5">
-                      <TrendingUp className="w-3 h-3" /> Break-even ready
-                    </span>
+              {/* Inner App Window */}
+              <div className="rounded-xl sm:rounded-2xl bg-[#F6F7F9] overflow-hidden grid grid-cols-1 md:grid-cols-[200px_1fr] min-h-[360px]">
+                {/* Mini Sidebar */}
+                <div className="hidden md:flex flex-col justify-between bg-[#0C0D12] text-white p-4 border-r border-white/[0.06]">
+                  <div className="space-y-4">
+                    <div className="flex items-center gap-2 px-1">
+                      <BrandMark size={22} inverted />
+                      <span className="text-[11px] font-bold tracking-[0.12em] uppercase">
+                        StartupGen
+                      </span>
+                    </div>
+                    <div className="space-y-1 text-xs">
+                      {[
+                        '01 Analysis',
+                        '02 Validation',
+                        '03 SWOT',
+                        '04 Research',
+                        '05 Competitors',
+                        '06 Canvas',
+                        '07 Finance',
+                        '08 Business Plan',
+                      ].map((label, i) => {
+                        const active =
+                          (previewTab === 'Overview' && i === 0) ||
+                          (previewTab === 'Canvas' && i === 5) ||
+                          (previewTab === 'Financials' && i === 6)
+                        return (
+                          <div
+                            key={label}
+                            className={`rounded-lg px-2.5 py-1.5 flex items-center justify-between ${
+                              active
+                                ? 'bg-white/10 text-white font-semibold'
+                                : 'text-[#7F8697]'
+                            }`}
+                          >
+                            <span>{label}</span>
+                            {i !== 3 && i !== 4 && (
+                              <span
+                                className={`w-1.5 h-1.5 rounded-full ${
+                                  active ? 'bg-[#C6F432]' : 'bg-[#22C55E]'
+                                }`}
+                              />
+                            )}
+                          </div>
+                        )
+                      })}
+                    </div>
                   </div>
-                  <div className="grid grid-cols-3 gap-4 items-end h-24 pt-2">
-                    {[
-                      { label: 'Low (0.7×)', h: '52%', bg: '#EEEAFD', txt: '₹3.38L' },
-                      { label: 'Medium (1.0×)', h: '76%', bg: '#C8F928', txt: '₹4.83L' },
-                      { label: 'High (1.4×)', h: '100%', bg: '#151621', txt: '₹6.76L' },
-                    ].map((s) => (
-                      <div key={s.label} className="flex flex-col items-center gap-1.5 h-full justify-end">
-                        <span className="text-[10px] font-bold text-[#111318]">{s.txt}</span>
-                        <div className="w-full max-w-[96px] rounded-t-xl" style={{ height: s.h, backgroundColor: s.bg }} />
-                        <span className="text-[10px] text-[#8A90A2] font-medium">{s.label}</span>
+                  <div className="rounded-xl bg-white/[0.06] px-3 py-2 flex items-center gap-2">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#22C55E]" />
+                    <span className="text-[10px] text-[#B4BAC9]">API &amp; DB Connected</span>
+                  </div>
+                </div>
+
+                {/* Preview Body */}
+                <div className="p-5 sm:p-6 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#E6E8EF]">
+                    <div>
+                      <p className="text-[11px] font-medium text-[#868C98]">Sample Demo Project</p>
+                      <h3 className="text-base font-bold text-[#0F1117]">
+                        FinFlow AI — SMB Cashflow Copilot
+                      </h3>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="rounded-full bg-[#F0F9D4] text-[#3F6A08] px-2.5 py-1 text-[11px] font-semibold">
+                        Validated
+                      </span>
+                      <span className="rounded-full bg-white border border-[#E6E8EF] px-2.5 py-1 text-[11px] font-semibold tabular-nums text-[#0F1117]">
+                        6 / 8 Modules
+                      </span>
+                    </div>
+                  </div>
+
+                  {previewTab === 'Overview' && (
+                    <div className="space-y-4">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div className="rounded-xl bg-white border border-[#E6E8EF] p-4 shadow-card">
+                          <p className="text-[11px] text-[#868C98]">Feasibility Score</p>
+                          <p className="text-2xl font-bold text-[#0F1117] tabular-nums mt-1">
+                            84<span className="text-sm font-medium text-[#868C98]">/100</span>
+                          </p>
+                          <div className="mt-2 h-1.5 rounded-full bg-[#ECEEF3] overflow-hidden">
+                            <div className="h-full w-[84%] rounded-full bg-[#C6F432]" />
+                          </div>
+                        </div>
+                        <div className="rounded-xl bg-white border border-[#E6E8EF] p-4 shadow-card">
+                          <p className="text-[11px] text-[#868C98]">Break-Even Units</p>
+                          <p className="text-2xl font-bold text-[#0F1117] tabular-nums mt-1">
+                            82<span className="text-sm font-medium text-[#868C98]"> / mo</span>
+                          </p>
+                          <p className="mt-1.5 text-[11px] text-[#16A34A] font-medium">
+                            Base case: 140 active SMBs
+                          </p>
+                        </div>
+                        <div className="rounded-xl bg-white border border-[#E6E8EF] p-4 shadow-card">
+                          <p className="text-[11px] text-[#868C98]">Projected Profit</p>
+                          <p className="text-2xl font-bold text-[#0F1117] tabular-nums mt-1">
+                            ₹75,060
+                          </p>
+                          <p className="mt-1.5 text-[11px] text-[#6366F1] font-medium">
+                            35.8% net margin
+                          </p>
+                        </div>
                       </div>
-                    ))}
-                  </div>
+                      <div className="rounded-xl bg-white border border-[#E6E8EF] p-4 shadow-card space-y-2">
+                        <p className="text-xs font-semibold text-[#0F1117]">Executive Summary</p>
+                        <p className="text-xs text-[#525866] leading-relaxed">
+                          Cashflow forecasting and GST-aware invoicing copilot tailored for Indian
+                          SMBs and boutique agencies. Unifies bank statements, overdue invoice alerts,
+                          and 90-day runway simulations in one uncluttered dashboard.
+                        </p>
+                      </div>
+                    </div>
+                  )}
+
+                  {previewTab === 'Canvas' && (
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      {[
+                        {
+                          title: 'Value Propositions',
+                          items: ['Zero-spreadsheet 90-day runway', 'Automated overdue nudges'],
+                          bg: 'bg-[#F0F9D4]/75 border-[#D6EBA3]',
+                        },
+                        {
+                          title: 'Customer Segments',
+                          items: ['Digital agencies (5–50 staff)', 'B2B consulting studios'],
+                          bg: 'bg-[#EEF2FF]/75 border-[#D4DAFA]',
+                        },
+                        {
+                          title: 'Revenue Streams',
+                          items: ['Starter SaaS ₹1,499/mo', 'Growth tier ₹3,499/mo'],
+                          bg: 'bg-white border-[#E6E8EF]',
+                        },
+                        {
+                          title: 'Channels',
+                          items: ['CA & bookkeeping referrals', 'Free runway health check'],
+                          bg: 'bg-white border-[#E6E8EF]',
+                        },
+                        {
+                          title: 'Key Partners',
+                          items: ['Chartered accountants', 'Account Aggregator APIs'],
+                          bg: 'bg-white border-[#E6E8EF]',
+                        },
+                        {
+                          title: 'Cost Structure',
+                          items: ['Product & API engineering', 'Cloud hosting & LLM calls'],
+                          bg: 'bg-white border-[#E6E8EF]',
+                        },
+                      ].map((block) => (
+                        <div
+                          key={block.title}
+                          className={`rounded-xl border p-3.5 shadow-card ${block.bg}`}
+                        >
+                          <p className="text-[11px] font-bold uppercase tracking-wider text-[#0F1117] mb-1.5">
+                            {block.title}
+                          </p>
+                          <ul className="space-y-1 text-[11px] text-[#525866]">
+                            {block.items.map((x) => (
+                              <li key={x}>• {x}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {previewTab === 'Financials' && (
+                    <div className="space-y-4">
+                      <div className="grid grid-cols-3 gap-3 items-end rounded-xl bg-white border border-[#E6E8EF] p-5 h-44 shadow-card">
+                        {[
+                          { label: 'Low (0.7×)', rev: '₹1,46,902', h: '50%', bar: 'bg-[#C7D2FE]' },
+                          { label: 'Medium (1.0×)', rev: '₹2,09,860', h: '72%', bar: 'bg-[#C6F432]' },
+                          { label: 'High (1.4×)', rev: '₹2,93,804', h: '100%', bar: 'bg-[#0C0D12]' },
+                        ].map((bar) => (
+                          <div
+                            key={bar.label}
+                            className="flex flex-col items-center justify-end gap-2 h-full"
+                          >
+                            <span className="text-[11px] font-bold tabular-nums text-[#0F1117]">
+                              {bar.rev}
+                            </span>
+                            <div
+                              className={`w-full max-w-[110px] rounded-t-xl ${bar.bar}`}
+                              style={{ height: bar.h }}
+                            />
+                            <span className="text-[10px] font-medium text-[#868C98]">
+                              {bar.label}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#525866] px-1">
+                        <span className="inline-flex items-center gap-1.5">
+                          <TrendingUp className="w-3.5 h-3.5 text-[#16A34A]" /> Computed with
+                          Python <code className="font-mono text-[#0F1117]">Decimal</code> precision
+                        </span>
+                        <span className="font-semibold text-[#0F1117] tabular-nums">
+                          Setup: ₹3,20,000 · Remaining: ₹4,80,000
+                        </span>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
@@ -436,186 +518,135 @@ export function LandingPage() {
         </div>
       </section>
 
-      {/* 8-Step Pipeline Section */}
-      <section id="workflow" className="mx-auto max-w-[1320px] px-4 sm:px-6 lg:px-10 py-16 sm:py-20">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
-          <div>
-            <span className="inline-block rounded-full bg-[#ECFAD4] text-[#4F7F0F] px-3 py-1 text-xs font-semibold mb-3">
-              End-to-End FastAPI Pipeline
-            </span>
-            <h2 className="text-3xl sm:text-4xl font-semibold tracking-tight text-[#111318]">
-              Eight modular reports, one workspace
-            </h2>
-          </div>
-          <p className="max-w-md text-sm text-[#5A6070]">
-            Every screen connects directly to your Phase 11 FastAPI routes with persistent MongoDB storage,
-            force-refresh controls, and deterministic Python calculations.
+      {/* Value Pillars */}
+      <section id="architecture" className="border-y border-[#ECEEF3] bg-[#F9FAFB]">
+        <div className="mx-auto max-w-[1240px] px-4 sm:px-6 lg:px-8 py-12 grid grid-cols-1 md:grid-cols-3 gap-8">
+          {[
+            {
+              title: 'Grounded, never guessed',
+              desc: 'Market research and competitor reports pull live web sources via Tavily and enforce URL verification before saving.',
+            },
+            {
+              title: 'Deterministic finance math',
+              desc: 'LLMs never compute your numbers. Revenue, margins, break-even units, and scenarios use exact Python Decimal arithmetic.',
+            },
+            {
+              title: 'Built for production security',
+              desc: 'Argon2id password hashing, HS256 JWT auth, strict per-user ownership isolation, and MongoDB Atlas persistence.',
+            },
+          ].map((pillar) => (
+            <div key={pillar.title} className="flex items-start gap-3.5">
+              <CheckCircle2 className="w-5 h-5 text-[#16A34A] shrink-0 mt-0.5" />
+              <div>
+                <h3 className="text-sm font-semibold text-[#0F1117]">{pillar.title}</h3>
+                <p className="mt-1 text-xs text-[#525866] leading-relaxed">{pillar.desc}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* 8-Step Pipeline Bento Grid */}
+      <section id="pipeline" className="mx-auto max-w-[1240px] px-4 sm:px-6 lg:px-8 py-20">
+        <div className="max-w-2xl mb-12">
+          <span className="inline-block rounded-full bg-[#F0F9D4] text-[#3F6A08] px-3 py-1 text-xs font-semibold mb-3">
+            8-Module Startup Pipeline
+          </span>
+          <h2 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-[#0F1117]">
+            Every deliverable a founder needs, connected end to end
+          </h2>
+          <p className="mt-3 text-sm sm:text-base text-[#525866]">
+            Each step persists to MongoDB, supports force-refresh regeneration, and feeds directly
+            into your final 12-section business plan.
           </p>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {WORKFLOW_STEPS.map((item) => {
+          {PIPELINE_STEPS.map((item) => {
             const Icon = item.icon
             return (
               <div
                 key={item.step}
-                className="rounded-3xl bg-[#F8F9FB] border border-[#E6E8EE] p-5 hover:bg-white hover:shadow-card transition"
+                className="group rounded-2xl bg-white border border-[#E6E8EF] p-5 shadow-card hover:border-[#0C0D12]/30 hover:-translate-y-0.5 transition flex flex-col gap-3"
               >
-                <div className="flex items-center justify-between mb-4">
-                  <div className={`w-11 h-11 rounded-2xl flex items-center justify-center ${item.tint}`}>
-                    <Icon className="w-5 h-5" />
+                <div className="flex items-center justify-between">
+                  <div className="w-10 h-10 rounded-xl bg-[#F6F7F9] border border-[#E6E8EF] text-[#0F1117] flex items-center justify-center group-hover:bg-[#C6F432] group-hover:border-[#C6F432] transition">
+                    <Icon className="w-4 h-4" />
                   </div>
-                  <span className="text-xs font-bold text-[#8A90A2]">{item.step}</span>
+                  <span className="text-[11px] font-mono font-semibold text-[#868C98]">
+                    {item.step}
+                  </span>
                 </div>
-                <h3 className="text-base font-semibold text-[#111318]">{item.title}</h3>
-                <p className="mt-1.5 text-xs leading-relaxed text-[#5A6070]">{item.desc}</p>
+                <div>
+                  <h3 className="text-sm font-semibold text-[#0F1117]">{item.title}</h3>
+                  <p className="mt-1 text-xs text-[#525866] leading-relaxed">{item.desc}</p>
+                </div>
               </div>
             )
           })}
         </div>
       </section>
 
-      {/* Electric-Lime CTA Banner (Payline Image 0) */}
-      <section className="mx-auto max-w-[1320px] px-4 sm:px-6 lg:px-10 py-6">
-        <div className="relative overflow-hidden rounded-[32px] bg-lime-hero bg-subtle-waves px-6 sm:px-12 py-16 sm:py-20 text-center shadow-card">
-          <div className="hidden lg:block absolute left-10 top-1/2 -translate-y-1/2 w-52 -rotate-3">
-            <MiniPurpleChart
-              title="6-month revenue forecast"
-              values={[30, 62, 40, 82, 56, 44]}
-              labels={['J', 'A', 'S', 'O', 'N', 'D']}
-            />
-          </div>
-
-          <div className="hidden lg:flex flex-col gap-3 absolute right-10 top-1/2 -translate-y-1/2 w-52 rotate-2">
-            <div className="rounded-2xl bg-white p-3.5 shadow-float flex items-center gap-2.5 text-left">
-              <div className="w-8 h-8 rounded-xl bg-[#EEEAFD] text-[#6E56CF] flex items-center justify-center shrink-0">
-                <FileText className="w-4 h-4" />
-              </div>
-              <div>
-                <p className="text-xs font-semibold text-[#111318]">12-Section Plan</p>
-                <p className="text-[10px] text-[#8A90A2]">Print &amp; JSON export</p>
-              </div>
-            </div>
-            <div className="rounded-2xl bg-white p-3.5 shadow-float flex items-center gap-2.5 text-left">
-              <div className="w-8 h-8 rounded-xl bg-[#ECFAD4] text-[#4F7F0F] flex items-center justify-center shrink-0">
-                <TrendingUp className="w-4 h-4" />
-              </div>
-              <div>
-                <p className="text-xs font-semibold text-[#111318]">Break-Even Engine</p>
-                <p className="text-[10px] text-[#8A90A2]">Deterministic INR/USD</p>
-              </div>
-            </div>
-          </div>
-
-          <div className="relative z-10 flex flex-col items-center max-w-xl mx-auto">
-            <BrandMark size={44} inverted />
-            <h2 className="mt-5 font-display text-4xl sm:text-5xl font-semibold tracking-[-0.03em] leading-[1.08] text-[#111318]">
-              Ready to get started?
+      {/* Clean Obsidian CTA Banner */}
+      <section className="mx-auto max-w-[1240px] w-full px-4 sm:px-6 lg:px-8 pb-20">
+        <div className="rounded-3xl bg-obsidian-glow text-white px-6 sm:px-12 py-14 sm:py-16 flex flex-col md:flex-row items-start md:items-center justify-between gap-8 border border-white/10 shadow-float">
+          <div className="max-w-xl">
+            <h2 className="font-display text-3xl sm:text-4xl font-bold tracking-tight">
+              Explore a full workspace in seconds
             </h2>
-            <p className="mt-3 text-sm sm:text-base text-[#232A14]">
-              Create a free account and generate your first validated startup plan today.
+            <p className="mt-3 text-sm sm:text-base text-[#B4BAC9] leading-relaxed">
+              Launch the pre-seeded demo account with saved analysis, SWOT, canvas, financials, and
+              a 12-section business plan—or create your own account.
             </p>
-            <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
-              <Link
-                to={user ? '/dashboard' : '/register'}
-                className="rounded-full bg-[#151621] px-7 py-3 text-sm font-semibold text-white hover:bg-[#232536] transition"
-              >
-                Create account
-              </Link>
-              <Link
-                to="/login"
-                className="rounded-full bg-white border border-[#151621] px-7 py-3 text-sm font-medium text-[#151621] hover:bg-[#F8F9FB] transition"
-              >
-                Sign in
-              </Link>
-            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-3 shrink-0">
+            <Link
+              to="/login?demo=1"
+              className="rounded-xl bg-[#C6F432] px-6 py-3 text-sm font-bold text-[#0C0D12] hover:bg-[#d6f863] transition"
+            >
+              Try Demo Account
+            </Link>
+            <Link
+              to={user ? '/dashboard' : '/register'}
+              className="rounded-xl bg-white/10 border border-white/15 px-6 py-3 text-sm font-semibold text-white hover:bg-white/15 transition"
+            >
+              {user ? 'Open Dashboard' : 'Create Account'}
+            </Link>
           </div>
         </div>
       </section>
 
-      {/* Contact + Links + Companion Card + Lime Glow Footer */}
-      <footer id="contact" className="relative mt-14 pt-10 pb-8 bg-lime-footer-glow overflow-hidden">
-        <div className="mx-auto max-w-[1320px] px-4 sm:px-6 lg:px-10">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-12 border-b border-[#E6E8EE]/80">
-            <span className="text-2xl sm:text-3xl font-medium text-[#111318]">Contact Us</span>
-            <a
-              href="mailto:hello@startupgen.ai"
-              className="text-2xl sm:text-3xl font-medium text-[#111318] hover:text-[#4F7F0F] transition"
-            >
-              hello@startupgen.ai
+      {/* Minimal Footer */}
+      <footer className="mt-auto border-t border-[#ECEEF3] bg-white bg-lime-footer-glow">
+        <div className="mx-auto max-w-[1240px] px-4 sm:px-6 lg:px-8 py-10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
+          <div className="flex items-center gap-2.5">
+            <BrandMark size={28} />
+            <div>
+              <p className="font-display font-bold text-xs tracking-[0.14em] uppercase text-[#0F1117]">
+                StartupGen AI
+              </p>
+              <p className="text-[11px] text-[#868C98]">
+                FastAPI · MongoDB Atlas · GroqCloud · Tavily
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs font-medium text-[#525866]">
+            <Link to="/dashboard" className="hover:text-[#0F1117]">
+              Dashboard
+            </Link>
+            <Link to="/projects" className="hover:text-[#0F1117]">
+              Projects
+            </Link>
+            <a href={backendUrl('/docs')} target="_blank" rel="noreferrer" className="hover:text-[#0F1117]">
+              Swagger API
             </a>
-          </div>
-
-          <div
-            id="download"
-            className="grid grid-cols-1 lg:grid-cols-[1fr_auto] gap-10 py-12 items-start"
-          >
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-8">
-              <div>
-                <h4 className="text-sm font-semibold text-[#111318] mb-3.5">Platform</h4>
-                <ul className="space-y-2.5 text-sm text-[#5A6070]">
-                  <li><a href="#features" className="hover:text-[#111318]">Overview</a></li>
-                  <li><a href="#workflow" className="hover:text-[#111318]">8-Step Pipeline</a></li>
-                  <li><Link to="/register" className="hover:text-[#111318]">Create Account</Link></li>
-                </ul>
-              </div>
-              <div>
-                <h4 className="text-sm font-semibold text-[#111318] mb-3.5">Product</h4>
-                <ul className="space-y-2.5 text-sm text-[#5A6070]">
-                  <li><Link to="/dashboard" className="hover:text-[#111318]">Dashboard</Link></li>
-                  <li><Link to="/projects" className="hover:text-[#111318]">Projects</Link></li>
-                  <li><a href="/docs" className="hover:text-[#111318]">FastAPI Swagger</a></li>
-                </ul>
-              </div>
-              <div>
-                <h4 className="text-sm font-semibold text-[#111318] mb-3.5">Support</h4>
-                <ul className="space-y-2.5 text-sm text-[#5A6070]">
-                  <li><a href="/health" className="hover:text-[#111318]">API Health</a></li>
-                  <li><a href="/ready" className="hover:text-[#111318]">DB Readiness</a></li>
-                  <li><a href="mailto:hello@startupgen.ai" className="hover:text-[#111318]">Contact Us</a></li>
-                </ul>
-              </div>
-            </div>
-
-            <div className="rounded-3xl bg-white border border-[#E6E8EE] p-6 shadow-card flex items-center justify-between gap-6 w-full lg:w-[400px]">
-              <div>
-                <p className="text-base font-medium text-[#111318] leading-snug">
-                  Responsive on
-                  <br />
-                  every device:
-                </p>
-                <div className="flex items-center gap-2.5 mt-4">
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[#151621] text-white px-3.5 py-2 text-[11px] font-medium">
-                    <Smartphone className="w-3.5 h-3.5 text-[#C8F928]" /> Mobile
-                  </span>
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F3F4F7] text-[#111318] px-3.5 py-2 text-[11px] font-medium">
-                    Desktop
-                  </span>
-                </div>
-              </div>
-              <div className="w-24 rounded-2xl border-[3px] border-[#151621] bg-[#F8F9FB] p-2.5 shrink-0">
-                <p className="text-[8px] font-medium text-[#8A90A2]">Feasibility</p>
-                <p className="text-lg font-bold text-[#151621] leading-tight">86%</p>
-                <span className="inline-block mt-1 rounded-full bg-[#C8F928] px-2 py-0.5 text-[7px] font-bold text-[#151621]">
-                  Validated
-                </span>
-                <p className="mt-2 text-[9px] font-semibold text-[#6F2CF4]">₹4.83L / mo</p>
-              </div>
-            </div>
-          </div>
-
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pt-4">
-            <div className="flex items-center gap-3">
-              <BrandMark size={36} />
-              <span className="font-display font-bold text-3xl sm:text-5xl tracking-[0.16em] text-[#111318] uppercase">
-                StartupGen
-              </span>
-            </div>
-            <div className="flex flex-wrap items-center gap-5 text-xs text-[#5A6070]">
-              <span>Privacy Policy</span>
-              <span>Terms of Service</span>
-              <span>© 2026 StartupGen AI</span>
-            </div>
+            <a href={backendUrl('/health')} target="_blank" rel="noreferrer" className="hover:text-[#0F1117]">
+              API Health
+            </a>
+            <a href={backendUrl('/ready')} target="_blank" rel="noreferrer" className="hover:text-[#0F1117]">
+              DB Readiness
+            </a>
           </div>
         </div>
       </footer>

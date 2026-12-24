@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { api, getStoredToken, setStoredToken, UNAUTHORIZED_EVENT } from '../lib/api'
+import { api, getStoredToken, setStoredToken, setUnauthorizedHandler } from '../lib/api'
 import type { LoginRequest, RegisterRequest, UserPublicResponse } from '../types/api'
 
 interface AuthContextValue {
@@ -15,6 +15,7 @@ interface AuthContextValue {
   token: string | null
   loading: boolean
   login: (payload: LoginRequest) => Promise<UserPublicResponse>
+  demoLogin: () => Promise<UserPublicResponse>
   register: (payload: RegisterRequest) => Promise<UserPublicResponse>
   logout: () => void
   refreshUser: () => Promise<void>
@@ -32,6 +33,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setToken(null)
     setUser(null)
   }, [])
+
+  useEffect(() => {
+    setUnauthorizedHandler(() => {
+      logout()
+    })
+    return () => setUnauthorizedHandler(null)
+  }, [logout])
 
   const refreshUser = useCallback(async () => {
     const existing = getStoredToken()
@@ -56,14 +64,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void refreshUser()
   }, [refreshUser])
 
-  useEffect(() => {
-    const onUnauthorized = () => logout()
-    window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized)
-    return () => window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized)
-  }, [logout])
-
   const login = useCallback(async (payload: LoginRequest) => {
     const tokenRes = await api.login(payload)
+    setStoredToken(tokenRes.access_token)
+    setToken(tokenRes.access_token)
+    const me = await api.me()
+    setUser(me)
+    return me
+  }, [])
+
+  const demoLogin = useCallback(async () => {
+    const tokenRes = await api.demoLogin()
     setStoredToken(tokenRes.access_token)
     setToken(tokenRes.access_token)
     const me = await api.me()
@@ -80,8 +91,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   )
 
   const value = useMemo(
-    () => ({ user, token, loading, login, register, logout, refreshUser }),
-    [user, token, loading, login, register, logout, refreshUser]
+    () => ({ user, token, loading, login, demoLogin, register, logout, refreshUser }),
+    [user, token, loading, login, demoLogin, register, logout, refreshUser]
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

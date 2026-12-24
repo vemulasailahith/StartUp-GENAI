@@ -3,7 +3,10 @@ from datetime import UTC, datetime
 from fastapi import APIRouter, Depends, HTTPException, status
 from pymongo.errors import DuplicateKeyError, PyMongoError
 
+from pydantic import BaseModel
+
 from app.api.deps import get_current_user, serialize_user
+from app.core.config import get_settings
 from app.core.security import (
     AuthConfigurationError,
     create_access_token,
@@ -18,6 +21,13 @@ from app.schemas.auth import (
     TokenResponse,
     UserPublicResponse,
 )
+from app.services.seed_service import ensure_demo_account_and_data
+
+
+class DemoInfoResponse(BaseModel):
+    enabled: bool
+    email: str | None = None
+    full_name: str | None = None
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
@@ -128,3 +138,70 @@ def read_current_user(
 ) -> UserPublicResponse:
     """Return the authenticated user's public profile."""
     return current_user
+
+
+@router.get(
+    "/demo-info",
+    response_model=DemoInfoResponse,
+    summary="Check whether the pre-existing demo account is enabled",
+)
+def read_demo_info() -> DemoInfoResponse:
+    """Return public availability metadata for the testing demo account."""
+    settings = get_settings()
+    if not settings.enable_demo_login:
+        return DemoInfoResponse(enabled=False)
+    return DemoInfoResponse(
+        enabled=True,
+        email=settings.demo_user_email.strip().lower(),
+        full_name=settings.demo_user_name.strip() or "Alex Rivera",
+    )
+
+
+@router.post(
+    "/demo-login",
+    response_model=TokenResponse,
+    summary="Sign in to the pre-existing demo account for testing",
+)
+def login_demo_user() -> TokenResponse:
+    """Idempotently ensure the demo account exists and issue its JWT access token."""
+    settings = get_settings()
+    if not settings.enable_demo_login:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Demo login is disabled in this environment.",
+        )
+
+    demo_email = settings.demo_user_email.strip().lower()
+    try:
+        if settings.seed_demo_user:
+            ensure_demo_account_and_data()
+        users_collection = get_collection("users")
+        user_doc = users_collection.find_one({"email": demo_email})
+    except (DatabaseUnavailableError, PyMongoError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Database service is unavailable.",
+        ) from exc
+
+    if user_doc is None or not user_doc.get("is_active", False):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Demo account is not available.",
+        )
+
+    try:
+        access_token, expires_in = create_access_token(
+            subject=str(user_doc["_id"]),
+            role=str(user_doc.get("role", Role.USER.value)),
+        )
+    except AuthConfigurationError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Authentication service is not configured.",
+        ) from exc
+
+    return TokenResponse(
+        access_token=access_token,
+        token_type="bearer",
+        expires_in=expires_in,
+    )

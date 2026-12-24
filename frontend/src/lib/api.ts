@@ -3,6 +3,7 @@ import type {
   BusinessModelCanvasResponse,
   BusinessPlanResponse,
   CompetitorAnalysisResponse,
+  DemoInfoResponse,
   FinancialPlanRequest,
   FinancialPlanResponse,
   HealthResponse,
@@ -28,6 +29,17 @@ import type {
 export const TOKEN_STORAGE_KEY = 'startupgen_access_token'
 export const UNAUTHORIZED_EVENT = 'startupgen:unauthorized'
 export const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '')
+
+export function backendUrl(path: string): string {
+  const normalized = path.startsWith('/') ? path : `/${path}`
+  return `${API_BASE}${normalized}`
+}
+
+let unauthorizedHandler: (() => void) | null = null
+
+export function setUnauthorizedHandler(handler: (() => void) | null): void {
+  unauthorizedHandler = handler
+}
 
 export class ApiError extends Error {
   status: number
@@ -105,6 +117,7 @@ async function request<T>(
     if (res.status === 401 && auth) {
       setStoredToken(null)
       window.dispatchEvent(new Event(UNAUTHORIZED_EVENT))
+      unauthorizedHandler?.()
     }
     const detail = await parseErrorDetail(res)
     throw new ApiError(res.status, detail)
@@ -135,6 +148,12 @@ export const api = {
       body: JSON.stringify(payload),
     }),
   me: () => request<UserPublicResponse>('/api/v1/auth/me', { auth: true }),
+  demoInfo: () => request<DemoInfoResponse>('/api/v1/auth/demo-info', { auth: false }),
+  demoLogin: () =>
+    request<TokenResponse>('/api/v1/auth/demo-login', {
+      method: 'POST',
+      auth: false,
+    }),
 
   // Dashboard
   dashboard: (recentLimit = 8) =>

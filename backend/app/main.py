@@ -17,6 +17,7 @@ from app.api.routes.finance import router as finance_router
 from app.api.routes.projects import router as projects_router
 from app.core.config import get_settings
 from app.database.mongodb import mongodb
+from app.services.seed_service import safe_ensure_demo_account_and_data
 
 logger = logging.getLogger("startupgen.app")
 
@@ -47,6 +48,8 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     )
     if connected:
         logger.info("Application started with MongoDB connected.")
+        if settings.seed_demo_user and settings.environment != "test":
+            safe_ensure_demo_account_and_data()
     else:
         logger.warning(
             "Application started in degraded mode (MongoDB unavailable)."
@@ -73,9 +76,11 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
 
+    origin_regex = settings.allowed_origin_regex.strip() or None
     application.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
+        allow_origin_regex=origin_regex,
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],

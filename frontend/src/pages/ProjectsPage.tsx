@@ -1,14 +1,6 @@
-import {
-  ArrowRight,
-  FolderKanban,
-  MapPin,
-  Pencil,
-  Plus,
-  Trash2,
-} from 'lucide-react'
+import { ArrowRight, FolderKanban, MapPin, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { ProgressRing } from '../components/Charts'
 import { ProjectModal } from '../components/ProjectModal'
 import { ErrorBanner, LoadingCard, StatusPill } from '../components/UiPrimitives'
 import { WorkspaceLayout } from '../components/WorkspaceLayout'
@@ -105,10 +97,11 @@ export function ProjectsPage() {
 
   return (
     <WorkspaceLayout
-      title={`Startup Projects (${total})`}
+      title="Projects"
+      subtitle={`${total} startup ${total === 1 ? 'idea' : 'ideas'} in your workspace`}
       searchValue={search}
       onSearchChange={setSearch}
-      searchPlaceholder="Filter loaded projects..."
+      searchPlaceholder="Search loaded projects..."
       headerAction={
         <button
           type="button"
@@ -116,207 +109,230 @@ export function ProjectsPage() {
             setEditing(null)
             setModalOpen(true)
           }}
-          className="inline-flex items-center gap-1.5 rounded-full bg-[#151621] px-4 py-2 text-xs font-semibold text-white hover:bg-[#232536] transition cursor-pointer shadow-card"
+          className="inline-flex items-center gap-1.5 rounded-xl bg-[#0C0D12] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1E2130] transition cursor-pointer shadow-card"
         >
-          <Plus className="w-3.5 h-3.5 text-[#C8F928]" />
+          <Plus className="w-3.5 h-3.5 text-[#C6F432]" />
           <span>New Project</span>
         </button>
       }
     >
-      {/* Filters Bar */}
-      <div className="rounded-3xl bg-white border border-[#E6E8EE] p-4 shadow-card flex flex-wrap items-center gap-3">
-        <select
-          value={statusFilter}
-          onChange={(e) => {
-            setPage(1)
-            setStatusFilter(e.target.value as ProjectStatus | '')
-          }}
-          className="rounded-full border border-[#E6E8EE] bg-[#F8F9FB] px-4 py-2 text-xs font-medium text-[#111318] focus:outline-none focus:border-[#151621]"
-        >
-          <option value="">All statuses</option>
-          {ALL_PROJECT_STATUSES.map((s) => (
-            <option key={s} value={s}>
-              {getStatusMeta(s).label}
-            </option>
-          ))}
-        </select>
-
-        <input
-          type="text"
-          value={industryFilter}
-          onChange={(e) => {
-            setPage(1)
-            setIndustryFilter(e.target.value)
-          }}
-          placeholder="Industry (e.g. FinTech)"
-          className="rounded-full border border-[#E6E8EE] bg-[#F8F9FB] px-4 py-2 text-xs text-[#111318] focus:outline-none focus:border-[#151621] w-48"
-        />
-
-        <select
-          value={`${sortBy}:${sortOrder}`}
-          onChange={(e) => {
-            const [field, order] = e.target.value.split(':') as [ProjectSortField, SortOrder]
-            setSortBy(field)
-            setSortOrder(order)
-            setPage(1)
-          }}
-          className="rounded-full border border-[#E6E8EE] bg-[#F8F9FB] px-4 py-2 text-xs font-medium text-[#111318] ml-auto focus:outline-none focus:border-[#151621]"
-        >
-          <option value="updated_at:desc">Recently updated</option>
-          <option value="created_at:desc">Newest created</option>
-          <option value="title:asc">Title (A–Z)</option>
-          <option value="initial_budget:desc">Highest budget</option>
-          <option value="initial_budget:asc">Lowest budget</option>
-        </select>
-      </div>
-
-      {error && <ErrorBanner message={error} onRetry={() => fetchList(page)} />}
-
-      {loading ? (
-        <LoadingCard label="Loading projects..." />
-      ) : visibleProjects.length === 0 ? (
-        <div className="rounded-3xl bg-white border border-dashed border-[#D8DCE6] p-12 text-center shadow-card">
-          <div className="w-12 h-12 rounded-2xl bg-[#ECFAD4] text-[#4F7F0F] mx-auto flex items-center justify-center mb-3">
-            <FolderKanban className="w-5 h-5" />
+      <div className="space-y-5">
+        {/* Clean Filter Toolbar */}
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 lg:pb-0">
+            <button
+              type="button"
+              onClick={() => {
+                setPage(1)
+                setStatusFilter('')
+              }}
+              className={`rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
+                statusFilter === ''
+                  ? 'bg-[#0C0D12] text-[#C6F432]'
+                  : 'bg-white border border-[#E6E8EF] text-[#525866] hover:text-[#0F1117]'
+              }`}
+            >
+              All
+            </button>
+            {ALL_PROJECT_STATUSES.map((s) => (
+              <button
+                key={s}
+                type="button"
+                onClick={() => {
+                  setPage(1)
+                  setStatusFilter(s)
+                }}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
+                  statusFilter === s
+                    ? 'bg-[#0C0D12] text-[#C6F432]'
+                    : 'bg-white border border-[#E6E8EF] text-[#525866] hover:text-[#0F1117]'
+                }`}
+              >
+                {getStatusMeta(s).label}
+              </button>
+            ))}
           </div>
-          <h3 className="text-base font-semibold text-[#111318]">No projects found</h3>
-          <p className="text-sm text-[#8A90A2] mt-1">
-            Create a startup idea to run AI analysis, market research, financials, and business plan generation.
-          </p>
-          <button
-            type="button"
-            onClick={() => {
-              setEditing(null)
-              setModalOpen(true)
-            }}
-            className="mt-5 rounded-full bg-[#151621] px-6 py-2.5 text-sm font-semibold text-white cursor-pointer"
-          >
-            Create project
-          </button>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <input
+              type="text"
+              value={industryFilter}
+              onChange={(e) => {
+                setPage(1)
+                setIndustryFilter(e.target.value)
+              }}
+              placeholder="Industry filter..."
+              className="rounded-xl border border-[#E6E8EF] bg-white px-3.5 py-2 text-xs text-[#0F1117] focus:outline-none focus:border-[#0C0D12] w-40"
+            />
+
+            <select
+              value={`${sortBy}:${sortOrder}`}
+              onChange={(e) => {
+                const [field, order] = e.target.value.split(':') as [ProjectSortField, SortOrder]
+                setSortBy(field)
+                setSortOrder(order)
+                setPage(1)
+              }}
+              className="rounded-xl border border-[#E6E8EF] bg-white px-3 py-2 text-xs font-medium text-[#0F1117] focus:outline-none focus:border-[#0C0D12]"
+            >
+              <option value="updated_at:desc">Recently updated</option>
+              <option value="created_at:desc">Newest created</option>
+              <option value="title:asc">Title (A–Z)</option>
+              <option value="initial_budget:desc">Highest budget</option>
+              <option value="initial_budget:asc">Lowest budget</option>
+            </select>
+          </div>
         </div>
-      ) : (
-        <>
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-            {visibleProjects.map((project, idx) => {
-              const meta = getStatusMeta(project.status)
-              return (
-                <div
-                  key={project.id}
-                  className="rounded-3xl bg-white border border-[#E6E8EE] p-5 shadow-card hover:shadow-float transition flex flex-col justify-between gap-4"
-                >
-                  <div>
-                    <div className="flex items-start justify-between gap-2 mb-3">
-                      <div
-                        className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
-                          idx % 3 === 0
-                            ? 'bg-[#EEEAFD] text-[#6E56CF]'
-                            : idx % 3 === 1
-                              ? 'bg-[#FDECE6] text-[#DE6B47]'
-                              : 'bg-[#ECFAD4] text-[#4F7F0F]'
-                        }`}
-                      >
-                        <FolderKanban className="w-4 h-4" />
-                      </div>
+
+        {error && <ErrorBanner message={error} onRetry={() => fetchList(page)} />}
+
+        {loading ? (
+          <LoadingCard label="Loading projects..." />
+        ) : visibleProjects.length === 0 ? (
+          <div className="rounded-2xl bg-white border border-dashed border-[#D6DAE4] p-14 text-center">
+            <div className="w-11 h-11 rounded-xl bg-[#F0F9D4] text-[#3F6A08] mx-auto flex items-center justify-center mb-3">
+              <FolderKanban className="w-5 h-5" />
+            </div>
+            <h3 className="text-base font-semibold text-[#0F1117]">No projects found</h3>
+            <p className="text-sm text-[#868C98] mt-1 max-w-md mx-auto">
+              Create a startup idea to generate AI validation, SWOT, Tavily market research,
+              Business Model Canvas, financials, and a 12-section business plan.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setEditing(null)
+                setModalOpen(true)
+              }}
+              className="mt-5 rounded-xl bg-[#0C0D12] px-5 py-2.5 text-xs font-semibold text-white cursor-pointer hover:bg-[#1E2130] transition"
+            >
+              Create project
+            </button>
+          </div>
+        ) : (
+          <>
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+              {visibleProjects.map((project) => {
+                const meta = getStatusMeta(project.status)
+                return (
+                  <div
+                    key={project.id}
+                    className="rounded-2xl bg-white border border-[#E6E8EF] p-5 shadow-card hover:border-[#0C0D12]/25 hover:shadow-float transition flex flex-col h-full"
+                  >
+                    <div className="flex items-start justify-between gap-3 mb-3">
+                      <span className="rounded-md bg-[#F6F7F9] border border-[#E6E8EF] px-2.5 py-0.5 text-[11px] font-semibold text-[#525866]">
+                        {project.industry}
+                      </span>
                       <StatusPill status={project.status} />
                     </div>
 
                     <Link
                       to={`/projects/${project.id}`}
-                      className="text-base font-semibold text-[#111318] hover:text-[#6F2CF4] transition line-clamp-1"
+                      className="font-display text-base font-bold text-[#0F1117] hover:text-[#4F46E5] transition line-clamp-1"
                     >
                       {project.title}
                     </Link>
-                    <p className="mt-1.5 text-xs text-[#5A6070] line-clamp-2 leading-relaxed">
+                    <p className="mt-1.5 text-xs text-[#525866] line-clamp-2 leading-relaxed">
                       {project.description}
                     </p>
 
-                    <div className="mt-4 flex flex-wrap items-center gap-2 text-[11px] text-[#8A90A2]">
-                      <span className="rounded-full bg-[#F8F9FB] border border-[#E6E8EE] px-2.5 py-0.5 font-medium text-[#5A6070]">
-                        {project.industry}
-                      </span>
-                      <span className="inline-flex items-center gap-1">
-                        <MapPin className="w-3 h-3" /> {project.target_location}
-                      </span>
+                    <div className="mt-4 flex items-center gap-1.5 text-[11px] text-[#868C98]">
+                      <MapPin className="w-3 h-3 shrink-0" />
+                      <span className="truncate">{project.target_location}</span>
                     </div>
-                  </div>
 
-                  <div className="pt-3 border-t border-[#F0F2F6] flex items-center justify-between gap-2">
-                    <div>
-                      <p className="text-[10px] text-[#8A90A2]">Initial budget</p>
-                      <p className="text-sm font-bold text-[#111318]">
-                        {formatMoney(project.initial_budget, project.currency)}
+                    {/* Spacer pushes footer neatly to the bottom across uniform cards */}
+                    <div className="mt-auto pt-4 space-y-3">
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="text-[#868C98]">Lifecycle progress</span>
+                          <span className="font-semibold tabular-nums text-[#0F1117]">
+                            {meta.progress}%
+                          </span>
+                        </div>
+                        <div className="h-1.5 rounded-full bg-[#ECEEF3] overflow-hidden">
+                          <div
+                            className="h-full rounded-full transition-all"
+                            style={{
+                              width: `${meta.progress}%`,
+                              backgroundColor: meta.progress >= 100 ? '#16A34A' : '#0C0D12',
+                            }}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="pt-3 border-t border-[#F0F2F6] flex items-center justify-between gap-2">
+                        <div>
+                          <p className="text-[10px] text-[#868C98]">Budget</p>
+                          <p className="text-sm font-bold text-[#0F1117] tabular-nums">
+                            {formatMoney(project.initial_budget, project.currency)}
+                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditing(project)
+                              setModalOpen(true)
+                            }}
+                            className="w-8 h-8 rounded-lg hover:bg-[#F6F7F9] text-[#868C98] hover:text-[#0F1117] flex items-center justify-center cursor-pointer"
+                            aria-label="Edit project"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDelete(project)}
+                            className="w-8 h-8 rounded-lg hover:bg-[#FEF2F2] text-[#868C98] hover:text-[#D92D20] flex items-center justify-center cursor-pointer"
+                            aria-label="Delete project"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                          <Link
+                            to={`/projects/${project.id}`}
+                            className="ml-1 inline-flex items-center gap-1 rounded-lg bg-[#0C0D12] px-3 py-1.5 text-[11px] font-semibold text-[#C6F432] hover:bg-[#1E2130] transition"
+                          >
+                            Open <ArrowRight className="w-3 h-3" />
+                          </Link>
+                        </div>
+                      </div>
+
+                      <p className="text-[10px] text-[#868C98]">
+                        Updated {formatRelative(project.updated_at)}
                       </p>
                     </div>
-                    <ProgressRing
-                      percent={meta.progress}
-                      size={32}
-                      color={meta.progress >= 100 ? '#17B26A' : '#6F2CF4'}
-                      label={`${meta.progress}%`}
-                    />
                   </div>
-
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[10px] text-[#8A90A2]">
-                      Updated {formatRelative(project.updated_at)}
-                    </span>
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditing(project)
-                          setModalOpen(true)
-                        }}
-                        className="w-8 h-8 rounded-full bg-[#F8F9FB] hover:bg-[#EEEAFD] text-[#5A6070] hover:text-[#6E56CF] flex items-center justify-center cursor-pointer"
-                        aria-label="Edit project"
-                      >
-                        <Pencil className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDelete(project)}
-                        className="w-8 h-8 rounded-full bg-[#F8F9FB] hover:bg-[#FEF2F2] text-[#5A6070] hover:text-[#D92D20] flex items-center justify-center cursor-pointer"
-                        aria-label="Delete project"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                      <Link
-                        to={`/projects/${project.id}`}
-                        className="inline-flex items-center gap-1 rounded-full bg-[#C8F928] px-3.5 py-1.5 text-[11px] font-semibold text-[#151621] hover:bg-[#d6ff52] transition"
-                      >
-                        Open <ArrowRight className="w-3 h-3" />
-                      </Link>
-                    </div>
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-
-          {pages > 1 && (
-            <div className="flex items-center justify-center gap-2 pt-2">
-              <button
-                type="button"
-                disabled={page <= 1}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                className="rounded-full border border-[#E6E8EE] bg-white px-4 py-2 text-xs font-medium disabled:opacity-40 cursor-pointer"
-              >
-                Previous
-              </button>
-              <span className="text-xs text-[#5A6070] px-2">
-                Page {page} of {pages}
-              </span>
-              <button
-                type="button"
-                disabled={page >= pages}
-                onClick={() => setPage((p) => Math.min(pages, p + 1))}
-                className="rounded-full border border-[#E6E8EE] bg-white px-4 py-2 text-xs font-medium disabled:opacity-40 cursor-pointer"
-              >
-                Next
-              </button>
+                )
+              })}
             </div>
-          )}
-        </>
-      )}
+
+            {pages > 1 && (
+              <div className="flex items-center justify-center gap-2 pt-2">
+                <button
+                  type="button"
+                  disabled={page <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  className="rounded-xl border border-[#E6E8EF] bg-white px-4 py-2 text-xs font-medium disabled:opacity-40 cursor-pointer"
+                >
+                  Previous
+                </button>
+                <span className="text-xs text-[#525866] px-2 tabular-nums">
+                  Page {page} of {pages}
+                </span>
+                <button
+                  type="button"
+                  disabled={page >= pages}
+                  onClick={() => setPage((p) => Math.min(pages, p + 1))}
+                  className="rounded-xl border border-[#E6E8EF] bg-white px-4 py-2 text-xs font-medium disabled:opacity-40 cursor-pointer"
+                >
+                  Next
+                </button>
+              </div>
+            )}
+          </>
+        )}
+      </div>
 
       {modalOpen && (
         <ProjectModal

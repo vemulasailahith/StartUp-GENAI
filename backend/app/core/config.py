@@ -36,8 +36,16 @@ class Settings(BaseSettings):
 
     # CORS (comma-separated string in .env)
     allowed_origins: str = Field(
-        default="http://localhost:3000,http://localhost:5173"
+        default="http://localhost:3000,http://localhost:5173,http://127.0.0.1:3000,http://127.0.0.1:5173"
     )
+    allowed_origin_regex: str = Field(default="")
+
+    # Demo account seeding & one-click testing login
+    seed_demo_user: bool = Field(default=True)
+    enable_demo_login: bool = Field(default=True)
+    demo_user_email: str = Field(default="demo@startupgen.ai")
+    demo_user_password: str = Field(default="DemoPass123!")
+    demo_user_name: str = Field(default="Alex Rivera")
 
     # Database (MongoDB Atlas — Phase 2)
     mongodb_uri: str = Field(default="")
@@ -83,7 +91,7 @@ class Settings(BaseSettings):
     @property
     def cors_origins(self) -> list[str]:
         return [
-            origin.strip()
+            origin.strip().rstrip("/")
             for origin in self.allowed_origins.split(",")
             if origin.strip()
         ]
