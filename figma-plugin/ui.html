@@ -1,0 +1,658 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>StartupGen AI UI Builder</title>
+  <script>
+    try {
+      window.localStorage.getItem('startupgen_probe')
+    } catch (e) {
+      const store = new Map()
+      const shim = {
+        getItem: (key) => (store.has(key) ? store.get(key) : null),
+        setItem: (key, value) => { store.set(key, String(value)) },
+        removeItem: (key) => { store.delete(key) },
+        clear: () => { store.clear() },
+        key: (index) => Array.from(store.keys())[index] ?? null,
+        get length() { return store.size },
+      }
+      Object.defineProperty(window, 'localStorage', { value: shim, configurable: true })
+    }
+  </script>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --sg-bg: var(--figma-color-bg, #ffffff);
+      --sg-text: var(--figma-color-text, #111318);
+      --sg-text-muted: var(--figma-color-text-secondary, #5a6070);
+      --sg-border: var(--figma-color-border, #e6e8ee);
+      --sg-bg-secondary: var(--figma-color-bg-secondary, #f5f6f9);
+      --sg-accent: #c8f928;
+      --sg-dark: #151621;
+      --sg-font: var(--font-family, Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      background: var(--sg-bg);
+      color: var(--sg-text);
+      font-family: var(--sg-font);
+      font-size: 12px;
+      line-height: 1.4;
+      overflow-x: hidden;
+    }
+
+    #plugin-root {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+    }
+
+    .intro-banner {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      margin: 8px 12px 4px;
+      border-radius: 10px;
+      background: var(--sg-dark);
+      color: #ffffff;
+    }
+
+    .intro-dot {
+      width: 24px;
+      height: 24px;
+      border-radius: 999px;
+      background: var(--sg-accent);
+      color: var(--sg-dark);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 11px;
+      flex-shrink: 0;
+    }
+
+    .intro-copy {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      min-width: 0;
+    }
+
+    .intro-title {
+      font-weight: 600;
+      font-size: 12px;
+      color: #ffffff;
+    }
+
+    .intro-sub {
+      font-size: 10px;
+      color: #b7bdcc;
+    }
+
+    fig-content {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 6px 12px 10px;
+    }
+
+    fig-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding-top: 8px;
+      border-top: 1px solid var(--sg-border);
+    }
+
+    fig-group::before {
+      content: attr(name);
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      color: var(--sg-text-muted);
+    }
+
+    fig-field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    fig-field > label {
+      font-size: 11px;
+      color: var(--sg-text-muted);
+    }
+
+    fig-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 12px;
+      border-top: 1px solid var(--sg-border);
+      background: var(--sg-bg);
+    }
+
+    fig-footer > label {
+      font-size: 11px;
+      color: var(--sg-text-muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      flex: 1;
+    }
+
+    .status-error {
+      color: #d92d20 !important;
+      font-weight: 500;
+    }
+
+    .status-ok {
+      color: #3f7a0b !important;
+      font-weight: 500;
+    }
+
+    .color-row {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 6px;
+    }
+
+    .fallback-note {
+      margin: 0 12px 6px;
+      padding: 6px 8px;
+      border-radius: 6px;
+      background: var(--sg-bg-secondary);
+      border: 1px solid var(--sg-border);
+      color: var(--sg-text-muted);
+      font-size: 10px;
+    }
+
+    .fallback-note[hidden] {
+      display: none;
+    }
+
+    /* Native fallback appearance only if PropsKit custom elements are absent */
+    .fb-input,
+    .fb-select {
+      width: 100%;
+      height: 28px;
+      padding: 0 8px;
+      border: 1px solid var(--sg-border);
+      border-radius: 6px;
+      background: var(--sg-bg);
+      color: var(--sg-text);
+      font-family: var(--sg-font);
+      font-size: 11px;
+    }
+
+    .fb-color {
+      width: 100%;
+      height: 28px;
+      padding: 2px;
+      border: 1px solid var(--sg-border);
+      border-radius: 6px;
+      background: var(--sg-bg);
+      cursor: pointer;
+    }
+
+    .fb-options {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4px;
+    }
+
+    .fb-opt-btn {
+      height: 26px;
+      border: 1px solid var(--sg-border);
+      border-radius: 6px;
+      background: var(--sg-bg-secondary);
+      color: var(--sg-text);
+      font-size: 11px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .fb-opt-btn[data-active="true"] {
+      background: var(--sg-dark);
+      color: #ffffff;
+      border-color: var(--sg-dark);
+    }
+
+    .fb-switch-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 2px 0;
+    }
+
+    .fb-btn {
+      height: 30px;
+      padding: 0 12px;
+      border: none;
+      border-radius: 8px;
+      background: var(--sg-dark);
+      color: #ffffff;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .fb-btn:hover {
+      opacity: 0.92;
+    }
+
+    .fb-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+  </style>
+</head>
+<body>
+  <div id="plugin-root">
+    <div class="intro-banner">
+      <div class="intro-dot">SG</div>
+      <div class="intro-copy">
+        <span class="intro-title">StartupGen AI UI Builder</span>
+        <span class="intro-sub">Payline lime hero + Eduplex dark sidebar workspace</span>
+      </div>
+    </div>
+
+    <div id="propskit-host">
+      <fig-content>
+        <fig-field>
+          <label>Screen preset</label>
+          <fig-dropdown id="preset" value="suite">
+            <option value="suite">Full responsive suite (4 frames)</option>
+            <option value="landing">Desktop landing (1440px)</option>
+            <option value="dashboard">Desktop dashboard (1440px)</option>
+            <option value="tablet">Tablet workspace (834px)</option>
+            <option value="mobile">Mobile companion (390px)</option>
+          </fig-dropdown>
+        </fig-field>
+
+        <fig-group name="Branding">
+          <fig-field>
+            <label>Brand name</label>
+            <fig-input-text id="brandName" value="StartupGen AI" placeholder="StartupGen AI"></fig-input-text>
+          </fig-field>
+          <fig-field>
+            <label>Greeting name</label>
+            <fig-input-text id="userName" value="Taylor" placeholder="Taylor"></fig-input-text>
+          </fig-field>
+          <fig-field>
+            <label>Contact email</label>
+            <fig-input-text id="contactEmail" value="hello@startupgen.ai" placeholder="hello@startupgen.ai"></fig-input-text>
+          </fig-field>
+          <fig-field>
+            <label>Currency</label>
+            <fig-options id="currency" options="INR, USD, EUR" value="INR"></fig-options>
+          </fig-field>
+        </fig-group>
+
+        <fig-group name="Theme tokens">
+          <div class="color-row">
+            <fig-field>
+              <label>Lime accent</label>
+              <fig-input-color id="accentColor" value="#C8F928" picker="figma-native"></fig-input-color>
+            </fig-field>
+            <fig-field>
+              <label>Dark surface</label>
+              <fig-input-color id="darkColor" value="#151621" picker="figma-native"></fig-input-color>
+            </fig-field>
+            <fig-field>
+              <label>Chart purple</label>
+              <fig-input-color id="chartColor" value="#6F2CF4" picker="figma-native"></fig-input-color>
+            </fig-field>
+          </div>
+        </fig-group>
+
+        <fig-group name="Layout options">
+          <fig-field>
+            <label>Floating hero cards</label>
+            <fig-switch id="includeFloatingCards" checked></fig-switch>
+          </fig-field>
+          <fig-field>
+            <label>Lime CTA banner &amp; footer</label>
+            <fig-switch id="includeFooter" checked></fig-switch>
+          </fig-field>
+          <fig-field>
+            <label>Create color variables</label>
+            <fig-switch id="createVariables"></fig-switch>
+          </fig-field>
+        </fig-group>
+      </fig-content>
+
+      <fig-footer>
+        <label id="status">Ready to generate frames</label>
+        <fig-button id="generate" type="submit">Generate frames</fig-button>
+      </fig-footer>
+    </div>
+
+    <div id="fallback-note" class="fallback-note" hidden>
+      Running with local controls (Figma Desktop manifest mode).
+    </div>
+  </div>
+
+  <script>
+    const post = (message) => parent.postMessage({ pluginMessage: message }, '*')
+    const root = document.getElementById('plugin-root')
+    const hasPropsKit = Boolean(window.customElements && window.customElements.get('fig-button'))
+
+    let fallbackState = {
+      preset: 'suite',
+      brandName: 'StartupGen AI',
+      userName: 'Taylor',
+      contactEmail: 'hello@startupgen.ai',
+      currency: 'INR',
+      accentColor: '#C8F928',
+      darkColor: '#151621',
+      chartColor: '#6F2CF4',
+      includeFloatingCards: true,
+      includeFooter: true,
+      createVariables: false,
+    }
+
+    function setStatus(text, tone = 'neutral') {
+      const el = document.getElementById('status')
+      if (!el) return
+      el.textContent = text
+      el.classList.remove('status-error', 'status-ok')
+      if (tone === 'error') el.classList.add('status-error')
+      if (tone === 'ok') el.classList.add('status-ok')
+    }
+
+    function setBusy(busy) {
+      const btn = document.getElementById('generate')
+      if (!btn) return
+      if (busy) btn.setAttribute('disabled', 'true')
+      else btn.removeAttribute('disabled')
+      if ('disabled' in btn) btn.disabled = busy
+    }
+
+    function readHex(value, fallback) {
+      if (typeof value !== 'string') return fallback
+      const cleaned = value.trim()
+      return /^#?[0-9a-fA-F]{6}$/.test(cleaned)
+        ? (cleaned.startsWith('#') ? cleaned.toUpperCase() : '#' + cleaned.toUpperCase())
+        : fallback
+    }
+
+    function readSwitch(el, fallback) {
+      if (!el) return fallback
+      if (typeof el.checked === 'boolean') return el.checked
+      if (typeof el.value === 'boolean') return el.value
+      return el.hasAttribute('checked')
+    }
+
+    function collectConfig() {
+      if (!hasPropsKit) {
+        return {
+          preset: fallbackState.preset,
+          brandName: (fallbackState.brandName || 'StartupGen AI').trim().slice(0, 40),
+          userName: (fallbackState.userName || 'Taylor').trim().slice(0, 32),
+          contactEmail: (fallbackState.contactEmail || 'hello@startupgen.ai').trim().slice(0, 64),
+          currency: fallbackState.currency,
+          accentColor: readHex(fallbackState.accentColor, '#C8F928'),
+          darkColor: readHex(fallbackState.darkColor, '#151621'),
+          chartColor: readHex(fallbackState.chartColor, '#6F2CF4'),
+          includeFloatingCards: Boolean(fallbackState.includeFloatingCards),
+          includeFooter: Boolean(fallbackState.includeFooter),
+          createVariables: Boolean(fallbackState.createVariables),
+        }
+      }
+
+      const presetEl = document.getElementById('preset')
+      const brandEl = document.getElementById('brandName')
+      const userEl = document.getElementById('userName')
+      const emailEl = document.getElementById('contactEmail')
+      const currencyEl = document.getElementById('currency')
+      const accentEl = document.getElementById('accentColor')
+      const darkEl = document.getElementById('darkColor')
+      const chartEl = document.getElementById('chartColor')
+      const floatingEl = document.getElementById('includeFloatingCards')
+      const footerEl = document.getElementById('includeFooter')
+      const varsEl = document.getElementById('createVariables')
+
+      return {
+        preset: String(presetEl && presetEl.value ? presetEl.value : 'suite'),
+        brandName: String(brandEl && brandEl.value ? brandEl.value : 'StartupGen AI').trim().slice(0, 40),
+        userName: String(userEl && userEl.value ? userEl.value : 'Taylor').trim().slice(0, 32),
+        contactEmail: String(emailEl && emailEl.value ? emailEl.value : 'hello@startupgen.ai').trim().slice(0, 64),
+        currency: String(currencyEl && currencyEl.value ? currencyEl.value : 'INR').trim().toUpperCase(),
+        accentColor: readHex(accentEl && accentEl.value, '#C8F928'),
+        darkColor: readHex(darkEl && darkEl.value, '#151621'),
+        chartColor: readHex(chartEl && chartEl.value, '#6F2CF4'),
+        includeFloatingCards: readSwitch(floatingEl, true),
+        includeFooter: readSwitch(footerEl, true),
+        createVariables: readSwitch(varsEl, false),
+      }
+    }
+
+    function applyConfig(cfg) {
+      if (!cfg) return
+      fallbackState = Object.assign({}, fallbackState, cfg)
+      if (!hasPropsKit) {
+        renderFallbackControls()
+        return
+      }
+      const setVal = (id, value) => {
+        const el = document.getElementById(id)
+        if (!el || value === undefined || value === null) return
+        el.value = value
+        el.setAttribute('value', String(value))
+      }
+      const setChecked = (id, checked) => {
+        const el = document.getElementById(id)
+        if (!el || typeof checked !== 'boolean') return
+        el.checked = checked
+        if (checked) el.setAttribute('checked', '')
+        else el.removeAttribute('checked')
+      }
+      setVal('preset', cfg.preset)
+      setVal('brandName', cfg.brandName)
+      setVal('userName', cfg.userName)
+      setVal('contactEmail', cfg.contactEmail)
+      setVal('currency', cfg.currency)
+      setVal('accentColor', cfg.accentColor)
+      setVal('darkColor', cfg.darkColor)
+      setVal('chartColor', cfg.chartColor)
+      setChecked('includeFloatingCards', cfg.includeFloatingCards)
+      setChecked('includeFooter', cfg.includeFooter)
+      setChecked('createVariables', cfg.createVariables)
+    }
+
+    function submitGenerate() {
+      const config = collectConfig()
+      if (!config.brandName) {
+        setStatus('Brand name is required', 'error')
+        return
+      }
+      setBusy(true)
+      setStatus('Generating responsive frames...')
+      post({ type: 'generate', config })
+    }
+
+    function renderFallbackControls() {
+      const host = document.getElementById('propskit-host')
+      const note = document.getElementById('fallback-note')
+      if (note) note.hidden = false
+      host.innerHTML = ''
+
+      const content = document.createElement('div')
+      content.style.cssText = 'display:flex;flex-direction:column;gap:8px;padding:6px 12px 10px;'
+
+      const mkField = (labelText, control) => {
+        const wrap = document.createElement('div')
+        wrap.style.cssText = 'display:flex;flex-direction:column;gap:4px;'
+        const lbl = document.createElement('label')
+        lbl.textContent = labelText
+        lbl.style.cssText = 'font-size:11px;color:var(--sg-text-muted);'
+        wrap.appendChild(lbl)
+        wrap.appendChild(control)
+        return wrap
+      }
+
+      const mkGroup = (title) => {
+        const g = document.createElement('div')
+        g.style.cssText = 'display:flex;flex-direction:column;gap:6px;padding-top:8px;border-top:1px solid var(--sg-border);'
+        const h = document.createElement('div')
+        h.textContent = title
+        h.style.cssText = 'font-size:10px;font-weight:600;color:var(--sg-text-muted);'
+        g.appendChild(h)
+        return g
+      }
+
+      const preset = document.createElement('select')
+      preset.className = 'fb-select'
+      ;[
+        ['suite', 'Full responsive suite (4 frames)'],
+        ['landing', 'Desktop landing (1440px)'],
+        ['dashboard', 'Desktop dashboard (1440px)'],
+        ['tablet', 'Tablet workspace (834px)'],
+        ['mobile', 'Mobile companion (390px)'],
+      ].forEach(([val, text]) => {
+        const o = document.createElement('option')
+        o.value = val
+        o.textContent = text
+        if (fallbackState.preset === val) o.selected = true
+        preset.appendChild(o)
+      })
+      preset.addEventListener('change', () => { fallbackState.preset = preset.value })
+      content.appendChild(mkField('Screen preset', preset))
+
+      const branding = mkGroup('Branding')
+      const mkText = (key, placeholder) => {
+        const inp = document.createElement('input')
+        inp.type = 'text'
+        inp.className = 'fb-input'
+        inp.value = fallbackState[key]
+        inp.placeholder = placeholder
+        inp.addEventListener('input', () => { fallbackState[key] = inp.value })
+        return inp
+      }
+      branding.appendChild(mkField('Brand name', mkText('brandName', 'StartupGen AI')))
+      branding.appendChild(mkField('Greeting name', mkText('userName', 'Taylor')))
+      branding.appendChild(mkField('Contact email', mkText('contactEmail', 'hello@startupgen.ai')))
+
+      const curRow = document.createElement('div')
+      curRow.className = 'fb-options'
+      ;['INR', 'USD', 'EUR'].forEach((code) => {
+        const b = document.createElement('button')
+        b.type = 'button'
+        b.className = 'fb-opt-btn'
+        b.textContent = code
+        b.dataset.active = String(fallbackState.currency === code)
+        b.addEventListener('click', () => {
+          fallbackState.currency = code
+          Array.from(curRow.children).forEach((child) => {
+            child.dataset.active = String(child.textContent === code)
+          })
+        })
+        curRow.appendChild(b)
+      })
+      branding.appendChild(mkField('Currency', curRow))
+      content.appendChild(branding)
+
+      const theme = mkGroup('Theme tokens')
+      const colorGrid = document.createElement('div')
+      colorGrid.className = 'color-row'
+      ;[
+        ['Lime accent', 'accentColor'],
+        ['Dark surface', 'darkColor'],
+        ['Chart purple', 'chartColor'],
+      ].forEach(([lbl, key]) => {
+        const c = document.createElement('input')
+        c.type = 'color'
+        c.className = 'fb-color'
+        c.value = fallbackState[key]
+        c.addEventListener('input', () => { fallbackState[key] = c.value })
+        colorGrid.appendChild(mkField(lbl, c))
+      })
+      theme.appendChild(colorGrid)
+      content.appendChild(theme)
+
+      const opts = mkGroup('Layout options')
+      ;[
+        ['Floating hero cards', 'includeFloatingCards'],
+        ['Lime CTA banner & footer', 'includeFooter'],
+        ['Create color variables', 'createVariables'],
+      ].forEach(([lbl, key]) => {
+        const row = document.createElement('label')
+        row.className = 'fb-switch-row'
+        const span = document.createElement('span')
+        span.textContent = lbl
+        span.style.fontSize = '11px'
+        const chk = document.createElement('input')
+        chk.type = 'checkbox'
+        chk.checked = Boolean(fallbackState[key])
+        chk.addEventListener('change', () => { fallbackState[key] = chk.checked })
+        row.appendChild(span)
+        row.appendChild(chk)
+        opts.appendChild(row)
+      })
+      content.appendChild(opts)
+
+      const footer = document.createElement('div')
+      footer.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border-top:1px solid var(--sg-border);'
+      const status = document.createElement('label')
+      status.id = 'status'
+      status.textContent = 'Ready to generate frames'
+      status.style.cssText = 'font-size:11px;color:var(--sg-text-muted);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;'
+      const btn = document.createElement('button')
+      btn.id = 'generate'
+      btn.type = 'button'
+      btn.className = 'fb-btn'
+      btn.textContent = 'Generate frames'
+      btn.addEventListener('click', submitGenerate)
+      footer.appendChild(status)
+      footer.appendChild(btn)
+
+      host.appendChild(content)
+      host.appendChild(footer)
+    }
+
+    if (hasPropsKit) {
+      document.getElementById('generate').addEventListener('click', submitGenerate)
+    } else {
+      renderFallbackControls()
+    }
+
+    window.addEventListener('message', (event) => {
+      const msg = event.data && event.data.pluginMessage
+      if (!msg) return
+      if (msg.type === 'init') {
+        applyConfig(msg.config)
+      } else if (msg.type === 'status') {
+        setStatus(msg.text || 'Ready', msg.tone || 'neutral')
+      } else if (msg.type === 'done') {
+        setBusy(false)
+        setStatus(msg.text || 'Frames generated', 'ok')
+      } else if (msg.type === 'error') {
+        setBusy(false)
+        setStatus(msg.text || 'Generation failed', 'error')
+      }
+    })
+
+    const notifyResize = () => {
+      post({ type: 'resize', height: Math.ceil(root.getBoundingClientRect().height) })
+    }
+    if (typeof ResizeObserver !== 'undefined') {
+      new ResizeObserver(notifyResize).observe(root)
+    }
+    post({ type: 'ready' })
+    notifyResize()
+  </script>
+</body>
+</html>
