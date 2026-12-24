@@ -171,6 +171,7 @@ class SourceReference(BaseModel):
     url: str = Field(min_length=1, max_length=2000)
     snippet: str = Field(min_length=1, max_length=3000)
     retrieved_at: datetime
+    published_date: str | None = Field(default=None, max_length=100)
     provider: Literal["tavily"] = "tavily"
 
     @field_validator("url", mode="after")

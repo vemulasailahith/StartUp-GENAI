@@ -12,6 +12,7 @@ from app.api.routes.analysis import router as analysis_router
 from app.api.routes.auth import router as auth_router
 from app.api.routes.business_plan import router as business_plan_router
 from app.api.routes.canvas import router as canvas_router
+from app.api.routes.comparison import router as comparison_router
 from app.api.routes.dashboard import router as dashboard_router
 from app.api.routes.finance import router as finance_router
 from app.api.routes.mentor import router as mentor_router
@@ -135,6 +136,7 @@ def create_app() -> FastAPI:
     application.include_router(pitch_deck_router, prefix=settings.api_v1_prefix)
     application.include_router(reports_router, prefix=settings.api_v1_prefix)
     application.include_router(milestones_router, prefix=settings.api_v1_prefix)
+    application.include_router(comparison_router, prefix=settings.api_v1_prefix)
 
     return application
 

@@ -29,6 +29,7 @@ class ReportType(str, Enum):
     FINANCIAL_PLAN = REPORT_TYPE_FINANCIAL_PLAN
     BUSINESS_PLAN = REPORT_TYPE_BUSINESS_PLAN
     PITCH_DECK = REPORT_TYPE_PITCH_DECK
+    PROJECT_COMPARISON = "project_comparison"
 
 
 class ReportSummaryResponse(BaseModel):

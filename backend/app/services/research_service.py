@@ -84,6 +84,15 @@ def build_competitor_search_query(project: ProjectResponse) -> str:
     ).strip()
 
 
+def build_comparison_competitor_query(project: ProjectResponse) -> str:
+    """Build a competitor discovery query prioritizing domain keywords over startup title."""
+    desc_keywords = " ".join(project.description.split()[:18])
+    return (
+        f"{project.industry} {desc_keywords} software platforms tools alternatives "
+        f"pricing {project.target_customers} {project.target_location}"
+    ).strip()[:400]
+
+
 class TavilyResearchService:
     """Reusable REST client for grounded web search via Tavily."""
 
@@ -215,12 +224,19 @@ class TavilyResearchService:
             if norm in seen_urls:
                 continue
             seen_urls.add(norm)
+            raw_pub = item.get("published_date")
+            published_date = (
+                str(raw_pub).strip()[:100]
+                if isinstance(raw_pub, str) and raw_pub.strip()
+                else None
+            )
             sources.append(
                 SourceReference(
                     title=title[:500],
                     url=url[:2000],
                     snippet=snippet[:3000],
                     retrieved_at=retrieved_at,
+                    published_date=published_date,
                     provider="tavily",
                 )
             )
@@ -250,3 +266,12 @@ def fetch_competitor_sources(
     """Fetch grounded Tavily sources for competitor analysis."""
     query = build_competitor_search_query(project)
     return query, research_service.search(query)
+
+
+def fetch_comparison_competitor_sources(
+    project: ProjectResponse,
+) -> tuple[str, list[SourceReference]]:
+    """Fetch grounded Tavily sources for startup comparison (capped at 5 results)."""
+    query = build_comparison_competitor_query(project)
+    max_results = min(get_settings().tavily_max_results, 5)
+    return query, research_service.search(query, max_results=max_results)
