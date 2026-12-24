@@ -1,4 +1,4 @@
-&lt;&lt;&lt;&lt;&lt;&lt;&lt; HEAD
+
 
 # StartupGen AI
 
