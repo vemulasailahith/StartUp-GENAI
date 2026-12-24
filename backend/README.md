@@ -2,9 +2,9 @@
 
 Modular monolithic FastAPI backend for **StartupGen AI**, an AI-based startup idea validation and business plan generator.
 
-> **Current status:** Phase 12 complete (AI Mentor conversations and 10-slide Pitch Deck generation reusing saved upstream reports, verbatim Phase 10 financials, and verified research citations).
+> **Current status:** Phase 13 Step 5 complete (Saved Reports Management, Milestones & Progress Tracking, Startup Idea Comparison, and dynamic PDF/DOCX/PPTX Exports).
 
-## Tech Stack (Phase 12)
+## Tech Stack (Phase 13)
 
 - Python 3.11+
 - FastAPI
@@ -13,6 +13,7 @@ Modular monolithic FastAPI backend for **StartupGen AI**, an AI-based startup id
 - Pydantic, Pydantic Settings & email-validator
 - python-dotenv
 - PyJWT & pwdlib[argon2]
+- ReportLab, python-docx & python-pptx (PDF, DOCX & PPTX exports)
 - Pytest & HTTPX (testing)
 
 ## Project Structure
@@ -32,11 +33,15 @@ backend/
 │   │       ├── auth.py
 │   │       ├── business_plan.py
 │   │       ├── canvas.py
+│   │       ├── comparison.py
 │   │       ├── dashboard.py
+│   │       ├── exports.py
 │   │       ├── finance.py
 │   │       ├── mentor.py
+│   │       ├── milestones.py
 │   │       ├── pitch_deck.py
-│   │       └── projects.py
+│   │       ├── projects.py
+│   │       └── reports.py
 │   ├── core/
 │   │   ├── __init__.py
 │   │   ├── config.py
@@ -50,22 +55,29 @@ backend/
 │   │   ├── auth.py
 │   │   ├── business_plan.py
 │   │   ├── canvas.py
+│   │   ├── comparison.py
 │   │   ├── dashboard.py
 │   │   ├── finance.py
 │   │   ├── mentor.py
+│   │   ├── milestone.py
 │   │   ├── pitch_deck.py
-│   │   └── project.py
+│   │   ├── project.py
+│   │   └── report.py
 │   └── services/
 │       ├── __init__.py
 │       ├── ai_service.py
 │       ├── analysis_service.py
 │       ├── business_plan_service.py
 │       ├── canvas_service.py
+│       ├── comparison_service.py
 │       ├── dashboard_service.py
+│       ├── export_service.py
 │       ├── financial_service.py
 │       ├── mentor_service.py
+│       ├── milestone_service.py
 │       ├── pitch_deck_service.py
 │       ├── project_service.py
+│       ├── report_service.py
 │       └── research_service.py
 ├── tests/
 │   ├── __init__.py
@@ -74,14 +86,18 @@ backend/
 │   ├── test_auth.py
 │   ├── test_business_plan.py
 │   ├── test_canvas.py
+│   ├── test_comparison.py
 │   ├── test_dashboard.py
+│   ├── test_exports.py
 │   ├── test_finance.py
 │   ├── test_groq_provider.py
 │   ├── test_health.py
 │   ├── test_mentor.py
+│   ├── test_milestones.py
 │   ├── test_mongodb.py
 │   ├── test_pitch_deck.py
 │   ├── test_projects.py
+│   ├── test_reports.py
 │   ├── test_research_competitors.py
 │   └── test_validation_swot.py
 ├── .env.example
@@ -112,7 +128,7 @@ From the `backend/` directory:
 uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-## Endpoints (Phase 11)
+## Endpoints (Phase 13)
 
 - `GET /health` — Service liveness check (returns HTTP 200 even if MongoDB is disconnected)
 - `GET /ready` — Service readiness check (HTTP 200 when MongoDB ping succeeds, HTTP 503 otherwise)
@@ -149,6 +165,19 @@ uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 - `DELETE /api/v1/mentor/conversations/{conversation_id}` — Delete an owned AI Mentor conversation (`204`)
 - `POST /api/v1/pitch-deck/{project_id}` — Generate (`201`) or reuse (`200`) a 10-slide pitch deck from saved upstream reports (`force_refresh=true` to regenerate)
 - `GET /api/v1/pitch-deck/{project_id}` — Retrieve the latest saved pitch deck without calling AI (`200`)
+- `GET /api/v1/reports/project/{project_id}` — List saved report summaries for an owned project (`report_type`, `page`, `limit`)
+- `GET /api/v1/reports/{report_id}` — Retrieve full saved report detail for an owned report (`200`)
+- `DELETE /api/v1/reports/{report_id}` — Delete one owned saved report without touching projects or sibling reports (`204`)
+- `POST /api/v1/milestones/{project_id}` — Create a milestone for an owned project (`201`)
+- `GET /api/v1/milestones/{project_id}` — List milestones (`status` filter) and project-wide progress summary (`200`)
+- `PATCH /api/v1/milestones/{milestone_id}` — Partially update an owned milestone (`200`)
+- `DELETE /api/v1/milestones/{milestone_id}` — Delete one owned milestone (`204`)
+- `POST /api/v1/comparisons` — Compare 2–5 owned projects with optional external Tavily competitor research (`201` new / `200` reused)
+- `GET /api/v1/comparisons` — List saved comparison summaries (`page`, `limit`)
+- `GET /api/v1/comparisons/{report_id}` — Retrieve a saved comparison report without calling AI or Tavily (`200`)
+- `GET /api/v1/reports/{report_id}/download?format=pdf|docx|pptx` — Download an owned business plan (`pdf`/`docx`) or pitch deck (`pptx`) dynamically in memory
+- `GET /api/v1/business-plan/{project_id}/export?format=pdf|docx` — Export the latest saved business plan as PDF or DOCX
+- `GET /api/v1/pitch-deck/{project_id}/export?format=pptx` — Export the latest saved pitch deck as a 16:9 11-slide PPTX
 - `GET /docs` — Swagger UI interactive API documentation
 - `GET /redoc` — ReDoc API documentation
 - `GET /openapi.json` — OpenAPI JSON schema
