@@ -1,146 +1,90 @@
 # StartupGen AI — Backend
 
-Modular monolithic FastAPI backend for **StartupGen AI**, an AI-based startup idea validation and business plan generator.
+Modular monolithic FastAPI backend for **StartupGen AI**, powering authentication, project management, AI startup validation, Tavily-grounded research, Business Model Canvas, deterministic financial modeling, 12-section business plans, and demo workspace seeding.
 
-> **Current status:** Phase 11 complete (12-section Business Plan generation reusing saved upstream reports, verbatim Phase 10 financials, and verified research citations).
+## Tech Stack
 
-## Tech Stack (Phase 11)
-
-- Python 3.11+
-- FastAPI
-- Uvicorn
-- MongoDB Atlas (PyMongo + dnspython)
-- Pydantic, Pydantic Settings & email-validator
-- python-dotenv
-- PyJWT & pwdlib[argon2]
-- Pytest & HTTPX (testing)
+- **Python 3.12+** (pinned to `3.12.7` in `.python-version` for Render; `requirements.txt` also supports Python 3.14)
+- **FastAPI** & **Uvicorn**
+- **MongoDB Atlas** (`pymongo`, `dnspython`)
+- **Pydantic v2** & **Pydantic Settings** (`email-validator`, `python-dotenv`)
+- **Security**: `PyJWT` (HS256) & `pwdlib[argon2]` (Argon2id)
+- **AI & Search**: GroqCloud (default `openai/gpt-oss-20b`), optional local Ollama, legacy Hugging Face fallback, and **Tavily REST API**
+- **Testing**: `pytest` & `httpx`
 
 ## Project Structure
 
 ```text
 backend/
 ├── app/
-│   ├── __init__.py
-│   ├── main.py
+│   ├── main.py                  # App factory, CORS, lifespan (DB + demo seed), /health, /ready
 │   ├── api/
-│   │   ├── __init__.py
-│   │   ├── deps.py
-│   │   └── routes/
-│   │       ├── __init__.py
-│   │       ├── admin.py
-│   │       ├── analysis.py
-│   │       ├── auth.py
-│   │       ├── business_plan.py
-│   │       ├── canvas.py
-│   │       ├── dashboard.py
-│   │       ├── finance.py
-│   │       └── projects.py
-│   ├── core/
-│   │   ├── __init__.py
-│   │   ├── config.py
-│   │   └── security.py
-│   ├── database/
-│   │   ├── __init__.py
-│   │   └── mongodb.py
-│   ├── schemas/
-│   │   ├── __init__.py
-│   │   ├── analysis.py
-│   │   ├── auth.py
-│   │   ├── business_plan.py
-│   │   ├── canvas.py
-│   │   ├── dashboard.py
-│   │   ├── finance.py
-│   │   └── project.py
-│   └── services/
-│       ├── __init__.py
-│       ├── ai_service.py
-│       ├── analysis_service.py
-│       ├── business_plan_service.py
-│       ├── canvas_service.py
-│       ├── dashboard_service.py
-│       ├── financial_service.py
-│       ├── project_service.py
-│       └── research_service.py
-├── tests/
-│   ├── __init__.py
-│   ├── test_analysis.py
-│   ├── test_auth.py
-│   ├── test_business_plan.py
-│   ├── test_canvas.py
-│   ├── test_dashboard.py
-│   ├── test_finance.py
-│   ├── test_groq_provider.py
-│   ├── test_health.py
-│   ├── test_mongodb.py
-│   ├── test_projects.py
-│   ├── test_research_competitors.py
-│   └── test_validation_swot.py
+│   │   ├── deps.py              # JWT extraction & role guards
+│   │   └── routes/              # auth, dashboard, admin, projects, analysis, canvas, finance, business_plan
+│   ├── core/                    # config.py, security.py
+│   ├── database/                # mongodb.py (singleton + idempotent indexes)
+│   ├── schemas/                 # Strict Pydantic v2 contracts
+│   ├── services/                # ai, research, analysis, canvas, finance, business_plan, project, dashboard, seed
+│   └── scripts/
+│       └── seed_demo.py         # CLI demo seeder: python -m app.scripts.seed_demo
+├── tests/                       # Pytest suite
 ├── .env.example
 ├── .gitignore
+├── .python-version
 ├── README.md
 └── requirements.txt
 ```
 
-## Setup
+## Setup & Running Locally
 
-From the `backend/` directory:
+From `backend/`:
 
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
-pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pip install --upgrade pip
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 Copy-Item .env.example .env
 ```
 
-Adjust values in `.env` as needed (do not commit `.env`).
+Fill in `MONGODB_URI`, `JWT_SECRET_KEY` (32+ chars), `GROQ_API_KEY`, and `TAVILY_API_KEY` in `.env` (never commit `.env`).
 
-## Running the Server
-
-From the `backend/` directory:
+Start the API server:
 
 ```powershell
-uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+.\.venv\Scripts\uvicorn.exe app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-## Endpoints (Phase 11)
+> **Note for Python 3.14 / Render parity:** To use Python 3.12 locally with `uv`:
+> ```powershell
+> uv venv --python 3.12 .venv
+> uv pip install --python .\.venv\Scripts\python.exe -r requirements.txt
+> ```
 
-- `GET /health` — Service liveness check (returns HTTP 200 even if MongoDB is disconnected)
-- `GET /ready` — Service readiness check (HTTP 200 when MongoDB ping succeeds, HTTP 503 otherwise)
-- `POST /api/v1/auth/register` — Register a new user account (always assigned `user` role)
-- `POST /api/v1/auth/login` — Authenticate and receive an HS256 JWT access token
-- `GET /api/v1/auth/me` — Get the currently authenticated user's profile
-- `GET /api/v1/dashboard` — Get the authenticated user's dashboard summary (`recent_limit` 1–20)
-- `GET /api/v1/admin/dashboard` — Get platform-wide admin dashboard analytics (admin role only; `recent_limit` 1–20, `days` 1–365)
-- `POST /api/v1/projects` — Create a startup project (always owned by current user, `status="draft"`)
-- `GET /api/v1/projects` — List the authenticated user's projects (`status`, `industry`, `page`, `limit`, `sort_by`, `sort_order`)
-- `GET /api/v1/projects/{project_id}` — Get one owned project by ID
-- `PATCH /api/v1/projects/{project_id}` — Partially update an owned project and refresh `updated_at`
-- `DELETE /api/v1/projects/{project_id}` — Delete an owned project by ID (`204`)
-- `POST /api/v1/analysis/{project_id}` — Generate and save an AI startup idea analysis report for an owned project (`201`)
-- `GET /api/v1/analysis/{project_id}` — Retrieve the latest saved AI idea analysis report for an owned project (`200`)
-- `POST /api/v1/analysis/{project_id}/validate` — Generate (`201`) or reuse (`200`) an AI idea validation report (`force_refresh=true` to regenerate)
-- `GET /api/v1/analysis/{project_id}/validate` — Retrieve the latest saved AI idea validation report without calling AI (`200`)
-- `POST /api/v1/analysis/{project_id}/swot` — Generate (`201`) or reuse (`200`) an AI SWOT analysis report (`force_refresh=true` to regenerate)
-- `GET /api/v1/analysis/{project_id}/swot` — Retrieve the latest saved AI SWOT analysis report without calling AI (`200`)
-- `POST /api/v1/analysis/{project_id}/research` — Retrieve Tavily sources and generate (`201`) or reuse (`200`) grounded market research (`force_refresh=true` to refresh)
-- `GET /api/v1/analysis/{project_id}/research` — Retrieve the latest saved market research report without calling Tavily or AI (`200`)
-- `POST /api/v1/analysis/{project_id}/competitors` — Retrieve Tavily sources and generate (`201`) or reuse (`200`) grounded competitor analysis (`force_refresh=true` to refresh)
-- `GET /api/v1/analysis/{project_id}/competitors` — Retrieve the latest saved competitor analysis report without calling Tavily or AI (`200`)
-- `POST /api/v1/canvas/{project_id}` — Generate (`201`) or reuse (`200`) a 9-block Business Model Canvas (`force_refresh=true` to regenerate)
-- `GET /api/v1/canvas/{project_id}` — Retrieve the latest saved Business Model Canvas without calling AI (`200`)
-- `POST /api/v1/finance/{project_id}` — Calculate deterministically (`Decimal`, default `INR`), optionally attach AI commentary, and save a fresh financial plan snapshot (`201`)
-- `GET /api/v1/finance/{project_id}` — Retrieve the latest saved financial plan snapshot without calling AI (`200`)
-- `POST /api/v1/business-plan/{project_id}` — Generate (`201`) or reuse (`200`) a 12-section business plan from saved upstream reports (`force_refresh=true` to regenerate)
-- `GET /api/v1/business-plan/{project_id}` — Retrieve the latest saved business plan without calling AI (`200`)
-- `GET /docs` — Swagger UI interactive API documentation
-- `GET /redoc` — ReDoc API documentation
-- `GET /openapi.json` — OpenAPI JSON schema
+## Demo Account Seeding
+
+On startup (when `SEED_DEMO_USER=true` and `ENVIRONMENT != "test"`), the backend idempotently seeds:
+- **User:** `demo@startupgen.ai` / `DemoPass123!` (`DEMO_USER_NAME=Alex Rivera`)
+- **Sample Projects:** `FinFlow AI` (6 saved reports) & `CampusPulse` (1 saved report)
+
+Manual CLI run:
+```powershell
+.\.venv\Scripts\python.exe -m app.scripts.seed_demo
+```
+
+## Endpoints Overview
+
+- **Health:** `GET /health`, `GET /ready`
+- **Auth:** `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `GET /api/v1/auth/me`, `GET /api/v1/auth/demo-info`, `POST /api/v1/auth/demo-login`
+- **Dashboards:** `GET /api/v1/dashboard`, `GET /api/v1/admin/dashboard` (admin only)
+- **Projects:** `POST`, `GET`, `GET /{id}`, `PATCH /{id}`, `DELETE /{id}` under `/api/v1/projects`
+- **Analysis:** `POST`/`GET /api/v1/analysis/{id}` plus `/validate`, `/swot`, `/research`, `/competitors` (`?force_refresh=true` to regenerate)
+- **Canvas:** `POST`/`GET /api/v1/canvas/{id}`
+- **Finance:** `POST`/`GET /api/v1/finance/{id}` (deterministic `Decimal`, default `INR`)
+- **Business Plan:** `POST`/`GET /api/v1/business-plan/{id}` (12-section synthesis)
+- **OpenAPI:** `/docs`, `/redoc`, `/openapi.json`
 
 ## Running Tests
 
-From the `backend/` directory:
-
 ```powershell
-pytest -v
+.\.venv\Scripts\python.exe -m pytest tests -q
 ```
