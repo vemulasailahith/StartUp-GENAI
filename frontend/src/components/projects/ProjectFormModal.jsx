@@ -1,5 +1,6 @@
 import { X } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { PROJECT_STATUSES } from '../../api/projects'
 import { formatStatusLabel } from '../../utils/formatters'
 import { Button } from '../ui/Button'
@@ -34,6 +35,23 @@ export function ProjectFormModal({
   const [fieldErrors, setFieldErrors] = useState({})
   const [apiError, setApiError] = useState('')
   const [submitting, setSubmitting] = useState(false)
+
+  useEffect(() => {
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+
+    function handleKeyDown(event) {
+      if (event.key === 'Escape' && !submitting) {
+        onClose()
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+
+    return () => {
+      document.body.style.overflow = previousOverflow
+      window.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [onClose, submitting])
 
   function updateField(name, value) {
     setValues((prev) => ({ ...prev, [name]: value }))
@@ -129,15 +147,15 @@ export function ProjectFormModal({
     }
   }
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3 sm:p-6 overflow-hidden"
       role="dialog"
       aria-modal="true"
       aria-labelledby="project-modal-title"
     >
-      <div className="my-8 w-full max-w-[640px] rounded-2xl border border-[#e5e7df] bg-white p-6 sm:p-7 text-[#11120f] animate-fade-up">
-        <div className="flex items-start justify-between gap-4 border-b border-[#e5e7df] pb-4">
+      <div className="flex flex-col w-full max-w-[800px] max-h-[calc(100vh-1.5rem)] sm:max-h-[min(90vh,860px)] rounded-2xl border border-[#e5e7df] bg-white text-[#11120f] shadow-2xl overflow-hidden animate-fade-up">
+        <div className="shrink-0 flex items-start justify-between gap-4 border-b border-[#e5e7df] bg-white px-5 py-4 sm:px-7 sm:py-5">
           <div>
             <p className="text-[12px] font-medium tracking-[0.1px] text-[#454839]">
               {isEdit ? 'Update Venture' : 'New Venture'}
@@ -157,7 +175,8 @@ export function ProjectFormModal({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="mt-5 flex flex-col gap-4" noValidate>
+        <form onSubmit={handleSubmit} className="flex flex-1 min-h-0 flex-col" noValidate>
+          <div className="flex-1 min-h-0 overflow-y-auto px-5 py-4 sm:px-7 sm:py-5 flex flex-col gap-4">
           {apiError && (
             <div
               role="alert"
@@ -283,7 +302,9 @@ export function ProjectFormModal({
             </div>
           )}
 
-          <div className="mt-2 flex flex-wrap items-center justify-end gap-3 border-t border-[#e5e7df] pt-4">
+          </div>
+
+          <div className="shrink-0 flex flex-wrap items-center justify-end gap-3 border-t border-[#e5e7df] bg-[#f7f8f3]/80 px-5 py-3.5 sm:px-7 sm:py-4">
             <Button variant="outline" onClick={onClose} disabled={submitting}>
               Cancel
             </Button>
@@ -299,6 +320,7 @@ export function ProjectFormModal({
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body
   )
 }
