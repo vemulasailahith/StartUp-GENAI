@@ -499,7 +499,10 @@ def test_pitch_deck_with_all_eight_upstream_reports_preserves_financials_and_sou
     assert body["financial_snapshot"]["calculations"] == original_fin["analysis"]["calculations"]
     assert body["financial_snapshot"]["inputs"] == original_fin["analysis"]["inputs"]
     assert "business_plan" in captured["upstream_context"]
-    assert captured["upstream_context"]["business_plan"]["executive_summary"] == "Compact BP executive summary."
+    # Deduplicated: executive_summary and target_market are omitted when already supplied.
+    assert "executive_summary" not in captured["upstream_context"]["business_plan"]
+    assert "target_market" not in captured["upstream_context"]["business_plan"]
+    assert "marketing_and_sales_strategy" in captured["upstream_context"]["business_plan"]
     # Original project and financial report untouched
     assert projects.docs[0]["status"] == "draft"
     stored_fin = next(d for d in reports.docs if d["report_type"] == REPORT_TYPE_FINANCIAL_PLAN)
@@ -754,3 +757,177 @@ def test_openapi_includes_pitch_deck_route() -> None:
         "post",
         "get",
     }
+
+
+def test_generate_pitch_deck_passes_low_reasoning_effort_and_preserves_10_slides() -> None:
+    from app.schemas.project import ProjectResponse
+    from app.services.ai_service import generate_pitch_deck
+
+    project = ProjectResponse(
+        id=str(ObjectId()),
+        user_id=str(ObjectId()),
+        title="EcoCart AI",
+        description="Smart meal-planning platform reducing household food waste.",
+        industry="FoodTech",
+        target_location="India",
+        target_customers="Urban families",
+        initial_budget=100000.0,
+        currency="INR",
+        status="draft",
+        created_at=datetime.now(UTC),
+        updated_at=datetime.now(UTC),
+    )
+    valid_deck = PitchDeckAIOutput.model_validate(_valid_pitch_deck_dict())
+
+    with patch(
+        "app.services.ai_service.ai_service.generate_structured_json",
+        return_value=(valid_deck, "openai/gpt-oss-20b"),
+    ) as mock_gen:
+        deck, model_id = generate_pitch_deck(
+            project=project,
+            upstream_context={"idea_analysis": {"executive_summary": "Summary"}},
+            available_sources=[],
+            missing_reports=[],
+            schema=PitchDeckAIOutput,
+        )
+
+    assert model_id == "openai/gpt-oss-20b"
+    assert deck.title_and_overview.slide_number == 1
+    assert deck.investor_summary.slide_number == 10
+    assert deck.title_and_overview.speaker_notes.startswith("Presenter notes")
+    _, kwargs = mock_gen.call_args
+    assert kwargs["reasoning_effort"] == "low"
+    assert kwargs["max_tokens"] == 2800
+    assert kwargs["schema"] is PitchDeckAIOutput
+
+
+def test_pitch_deck_upstream_context_caps_long_text_dedups_and_preserves_financials() -> None:
+    from app.services.pitch_deck_service import (
+        _MAX_PITCH_EXCERPT_CHARS,
+        _MAX_PITCH_LIST_ITEM_CHARS,
+        _build_pitch_deck_upstream_context,
+    )
+
+    long_para = "A" * 1200
+    long_item = "B" * 600
+    upstream_docs: dict[str, dict[str, Any]] = {
+        REPORT_TYPE_IDEA_ANALYSIS: {
+            "analysis": {
+                "executive_summary": long_para,
+                "problem_statement": "Real problem",
+                "proposed_solution": "Real solution",
+                "value_proposition": "Real value",
+                "risks_and_challenges": [long_item],
+            }
+        },
+        REPORT_TYPE_MARKET_RESEARCH: {
+            "analysis": {
+                "industry_overview": long_para,
+                "target_market_and_segments": ["Segment 1"],
+            }
+        },
+        REPORT_TYPE_BUSINESS_PLAN: {
+            "analysis": {
+                "sections": {
+                    "executive_summary": "Should not duplicate idea summary",
+                    "target_market": "Should not duplicate market research",
+                    "marketing_and_sales_strategy": long_para,
+                    "operations_plan": "Lean cloud ops",
+                    "future_growth_opportunities": [long_item, "Expansion 2"],
+                }
+            }
+        },
+    }
+
+    context = _build_pitch_deck_upstream_context(upstream_docs, None)
+    assert len(context["idea_analysis"]["executive_summary"]) == _MAX_PITCH_EXCERPT_CHARS
+    assert context["idea_analysis"]["executive_summary"].endswith("...")
+    assert len(context["idea_analysis"]["risks_and_challenges"][0]) == _MAX_PITCH_LIST_ITEM_CHARS
+    assert "business_plan" in context
+    assert "executive_summary" not in context["business_plan"]
+    assert "target_market" not in context["business_plan"]
+    assert len(context["business_plan"]["marketing_and_sales_strategy"]) == _MAX_PITCH_EXCERPT_CHARS
+    assert context["business_plan"]["operations_plan"] == "Lean cloud ops"
+    assert len(context["business_plan"]["future_growth_opportunities"][0]) == _MAX_PITCH_LIST_ITEM_CHARS
+
+
+def test_parse_retry_after_seconds_handles_numeric_http_date_and_invalid_values() -> None:
+    from datetime import timedelta
+    from email.utils import format_datetime
+
+    from app.services.ai_service import _parse_retry_after_seconds
+
+    assert _parse_retry_after_seconds("3") == 3.0
+    assert _parse_retry_after_seconds("25") == 10.0
+    assert _parse_retry_after_seconds("-5") is None
+    assert _parse_retry_after_seconds("not-a-number") is None
+    assert _parse_retry_after_seconds("nan") is None
+    assert _parse_retry_after_seconds("") is None
+    assert _parse_retry_after_seconds(None) is None
+
+    future_dt = datetime.now(UTC) + timedelta(seconds=6)
+    parsed_future = _parse_retry_after_seconds(format_datetime(future_dt, usegmt=True))
+    assert parsed_future is not None
+    assert 0 <= parsed_future <= 10.0
+
+    far_future = datetime.now(UTC) + timedelta(seconds=120)
+    assert _parse_retry_after_seconds(format_datetime(far_future, usegmt=True)) == 10.0
+
+    past_dt = datetime.now(UTC) - timedelta(seconds=10)
+    assert _parse_retry_after_seconds(format_datetime(past_dt, usegmt=True)) is None
+
+
+def test_request_completion_respects_retry_after_and_caps_wait() -> None:
+    import httpx
+
+    from app.services.ai_service import AIService
+
+    service = AIService()
+    resp_429 = httpx.Response(429, headers={"Retry-After": "42"})
+    resp_ok = httpx.Response(
+        200,
+        json={"choices": [{"message": {"content": "{}"}}]},
+    )
+
+    with (
+        patch.object(httpx.Client, "post", side_effect=[resp_429, resp_ok]),
+        patch("app.services.ai_service.time.sleep") as mock_sleep,
+    ):
+        data = service._request_completion(
+            url="https://api.groq.com/openai/v1/chat/completions",
+            api_key=TEST_GROQ_KEY,
+            payload={"model": "openai/gpt-oss-20b", "messages": []},
+            timeout_seconds=10.0,
+            max_retries=1,
+        )
+
+    assert "choices" in data
+    mock_sleep.assert_called_once_with(10.0)
+
+
+def test_request_completion_fallback_backoff_and_exhaustion_on_429() -> None:
+    import httpx
+
+    from app.services.ai_service import AIService
+
+    service = AIService()
+    responses = [
+        httpx.Response(429, headers={"Retry-After": "invalid"}),
+        httpx.Response(429),
+        httpx.Response(429),
+    ]
+
+    with (
+        patch.object(httpx.Client, "post", side_effect=responses),
+        patch("app.services.ai_service.time.sleep") as mock_sleep,
+    ):
+        with pytest.raises(AIRateLimitError, match="AI provider rate limit exceeded"):
+            service._request_completion(
+                url="https://api.groq.com/openai/v1/chat/completions",
+                api_key=TEST_GROQ_KEY,
+                payload={"model": "openai/gpt-oss-20b", "messages": []},
+                timeout_seconds=10.0,
+                max_retries=2,
+            )
+
+    assert [call.args[0] for call in mock_sleep.call_args_list] == [0.5, 1.0]

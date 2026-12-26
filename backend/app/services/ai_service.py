@@ -1,7 +1,10 @@
 import json
 import logging
+import math
 import re
 import time
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 from typing import Any, TypeVar
 
 import httpx
@@ -32,6 +35,40 @@ T = TypeVar("T", bound=BaseModel)
 _THINK_BLOCK_RE = re.compile(r"<think>.*?</think>", re.IGNORECASE | re.DOTALL)
 _CODE_FENCE_RE = re.compile(r"^\s*```(?:json)?\s*(.*?)\s*```\s*$", re.DOTALL)
 _TRANSIENT_STATUS_CODES: frozenset[int] = frozenset({429, 502, 503, 504})
+_MAX_RETRY_AFTER_SECONDS = 10.0
+
+
+def _parse_retry_after_seconds(
+    header_value: str | None,
+    *,
+    max_wait: float = _MAX_RETRY_AFTER_SECONDS,
+) -> float | None:
+    """Parse a Retry-After header (seconds or HTTP-date), capped safely at max_wait."""
+    if not header_value or not isinstance(header_value, str):
+        return None
+    raw = header_value.strip()
+    if not raw:
+        return None
+
+    try:
+        seconds = float(raw)
+    except ValueError:
+        seconds = None
+    else:
+        if not math.isfinite(seconds) or seconds < 0:
+            return None
+        return min(seconds, max_wait)
+
+    try:
+        retry_dt = parsedate_to_datetime(raw)
+    except (TypeError, ValueError, IndexError):
+        return None
+    if retry_dt.tzinfo is None:
+        retry_dt = retry_dt.replace(tzinfo=UTC)
+    delta = (retry_dt - datetime.now(UTC)).total_seconds()
+    if not math.isfinite(delta) or delta < 0:
+        return None
+    return min(delta, max_wait)
 _PLACEHOLDER_KEY_MARKERS = (
     "your-",
     "replace-",
@@ -315,10 +352,24 @@ class AIService:
 
                 if status_code in _TRANSIENT_STATUS_CODES:
                     if attempt < max_retries:
-                        delay = min(0.5 * (2**attempt), 2.0)
+                        fallback_delay = min(0.5 * (2**attempt), 2.0)
+                        headers_obj = getattr(response, "headers", None)
+                        retry_after = (
+                            _parse_retry_after_seconds(
+                                headers_obj.get("Retry-After")
+                            )
+                            if status_code == 429 and headers_obj is not None
+                            else None
+                        )
+                        delay = (
+                            retry_after
+                            if retry_after is not None
+                            else fallback_delay
+                        )
                         logger.warning(
-                            "AI provider transient status %d; retrying (%d/%d).",
+                            "AI provider transient status %d; retrying in %.2fs (%d/%d).",
                             status_code,
+                            delay,
                             attempt + 1,
                             max_retries,
                         )
@@ -1007,6 +1058,7 @@ def generate_pitch_deck(
         user_prompt=user_prompt,
         schema=schema,
         max_tokens=max_tokens,
+        reasoning_effort="low",
     )
 
 

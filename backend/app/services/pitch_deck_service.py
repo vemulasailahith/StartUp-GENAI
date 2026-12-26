@@ -39,27 +39,84 @@ def _safe_datetime(value: object) -> datetime | None:
     return value if isinstance(value, datetime) else None
 
 
+_MAX_PITCH_EXCERPT_CHARS = 450
+_MAX_PITCH_LIST_ITEM_CHARS = 220
+
+
+def _truncate_text(value: object, max_chars: int) -> object:
+    if not isinstance(value, str):
+        return value
+    cleaned = value.strip()
+    if len(cleaned) <= max_chars:
+        return cleaned
+    return cleaned[: max_chars - 3].rstrip() + "..."
+
+
+def _compact_value_for_pitch(value: object, *, preserve_numbers: bool = True) -> object:
+    if isinstance(value, str):
+        return _truncate_text(value, _MAX_PITCH_EXCERPT_CHARS)
+    if isinstance(value, list):
+        return [
+            _truncate_text(item, _MAX_PITCH_LIST_ITEM_CHARS)
+            if isinstance(item, str)
+            else _compact_value_for_pitch(item, preserve_numbers=preserve_numbers)
+            for item in value
+        ]
+    if isinstance(value, dict):
+        return {
+            k: _compact_value_for_pitch(v, preserve_numbers=preserve_numbers)
+            for k, v in value.items()
+        }
+    return value
+
+
 def _build_pitch_deck_upstream_context(
     upstream_docs: dict[str, dict[str, Any]],
     financial_snapshot: BusinessPlanFinancialSnapshot | None,
 ) -> dict[str, Any]:
-    """Reuse compact business plan context and add saved business plan highlights."""
-    context = _build_compact_upstream_context(upstream_docs, financial_snapshot)
+    """Reuse compact business plan context, cap long text, and avoid duplicate excerpts."""
+    raw_context = _build_compact_upstream_context(upstream_docs, financial_snapshot)
+    context: dict[str, Any] = {}
+    for key, val in raw_context.items():
+        if key == "financial_plan":
+            # Always preserve deterministic financial figures and scenarios verbatim.
+            context[key] = val
+        else:
+            context[key] = _compact_value_for_pitch(val)
+
     bp_doc = upstream_docs.get(REPORT_TYPE_BUSINESS_PLAN)
     if bp_doc is not None:
         sections = (bp_doc.get("analysis") or {}).get("sections") or {}
         if isinstance(sections, dict):
-            context["business_plan"] = {
-                "executive_summary": sections.get("executive_summary"),
-                "target_market": sections.get("target_market"),
-                "marketing_and_sales_strategy": sections.get(
-                    "marketing_and_sales_strategy"
-                ),
-                "operations_plan": sections.get("operations_plan"),
-                "future_growth_opportunities": (
-                    sections.get("future_growth_opportunities") or []
-                )[:4],
-            }
+            bp_highlights: dict[str, Any] = {}
+            has_idea_summary = bool(
+                (context.get("idea_analysis") or {}).get("executive_summary")
+            )
+            has_market_overview = bool(
+                (context.get("market_research") or {}).get("industry_overview")
+            )
+            if not has_idea_summary and sections.get("executive_summary"):
+                bp_highlights["executive_summary"] = _truncate_text(
+                    sections.get("executive_summary"), _MAX_PITCH_EXCERPT_CHARS
+                )
+            if not has_market_overview and sections.get("target_market"):
+                bp_highlights["target_market"] = _truncate_text(
+                    sections.get("target_market"), _MAX_PITCH_EXCERPT_CHARS
+                )
+            for field_name in ("marketing_and_sales_strategy", "operations_plan"):
+                if sections.get(field_name):
+                    bp_highlights[field_name] = _truncate_text(
+                        sections.get(field_name), _MAX_PITCH_EXCERPT_CHARS
+                    )
+            growth = sections.get("future_growth_opportunities") or []
+            if growth:
+                bp_highlights["future_growth_opportunities"] = [
+                    _truncate_text(item, _MAX_PITCH_LIST_ITEM_CHARS)
+                    for item in growth[:4]
+                    if isinstance(item, str) and item.strip()
+                ]
+            if bp_highlights:
+                context["business_plan"] = bp_highlights
     return context
 
 
