@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   AlertCircle,
-  Check,
   ChevronLeft,
   ChevronRight,
   ExternalLink,
@@ -10,7 +9,6 @@ import {
   Globe,
   History,
   Layers,
-  Plus,
   RefreshCw,
   ShieldAlert,
   Sparkles,
@@ -118,6 +116,7 @@ export function ComparisonsPage() {
   const [projects, setProjects] = useState([])
   const [projectsLoading, setProjectsLoading] = useState(true)
   const [projectsError, setProjectsError] = useState('')
+  const [projectsReloadTick, setProjectsReloadTick] = useState(0)
 
   const [selectedIds, setSelectedIds] = useState([])
   const [includeExternal, setIncludeExternal] = useState(true)
@@ -173,7 +172,7 @@ export function ComparisonsPage() {
     return () => {
       cancelled = true
     }
-  }, [logout, navigate])
+  }, [logout, navigate, projectsReloadTick])
 
   useEffect(() => {
     let cancelled = false
@@ -498,10 +497,41 @@ export function ComparisonsPage() {
         </div>
 
         {projectsLoading ? (
-          <div className="h-24 animate-pulse rounded-xl bg-[#eff1e8]" />
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3" role="status" aria-label="Loading projects">
+            {[1, 2, 3].map((n) => (
+              <div key={n} className="h-28 animate-pulse rounded-xl bg-[#eff1e8]" />
+            ))}
+          </div>
         ) : projectsError ? (
-          <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-[13px] text-red-800">
-            {projectsError}
+          <div
+            role="alert"
+            className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-[13px] text-red-800"
+          >
+            <div className="flex items-start gap-2">
+              <AlertCircle size={16} className="mt-0.5 shrink-0" />
+              <span>{projectsError}</span>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setProjectsError('')
+                setProjectsLoading(true)
+                setProjectsReloadTick((tick) => tick + 1)
+              }}
+            >
+              <RefreshCw size={14} />
+              <span>Retry</span>
+            </Button>
+          </div>
+        ) : projects.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-[#e5e7df] bg-[#f7f8f3] p-6 text-center">
+            <p className="text-[14px] font-medium text-[#11120f]">
+              No startup projects found.
+            </p>
+            <p className="mt-1 text-[13px] text-[#454839]">
+              Create at least {MIN_COMPARISON_PROJECTS} startup projects in Projects to compare ideas side-by-side.
+            </p>
           </div>
         ) : projects.length < MIN_COMPARISON_PROJECTS ? (
           <div className="rounded-xl border border-dashed border-[#e5e7df] bg-[#f7f8f3] p-6 text-center">
@@ -519,48 +549,67 @@ export function ComparisonsPage() {
               const orderIndex = selectedIds.indexOf(proj.id)
               const atCap =
                 !isSelected && selectedIds.length >= MAX_COMPARISON_PROJECTS
+              const isDisabled = comparing || atCap
 
               return (
-                <button
+                <label
                   key={proj.id}
-                  type="button"
-                  disabled={comparing || atCap}
-                  onClick={() => toggleProjectSelection(proj.id)}
-                  className={`rounded-xl border p-3.5 text-left transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+                  className={`flex flex-col justify-between gap-2.5 rounded-xl border p-4 text-left transition-colors ${
+                    isDisabled
+                      ? 'opacity-55 cursor-not-allowed'
+                      : 'cursor-pointer'
+                  } ${
                     isSelected
                       ? 'border-[#11120f] bg-[#11120f] text-white'
                       : 'border-[#e5e7df] bg-[#f7f8f3] hover:bg-white text-[#11120f]'
                   }`}
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <span className="text-[14px] font-semibold break-words">
-                      {proj.title}
-                    </span>
-                    <span
-                      className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-mono ${
-                        isSelected
-                          ? 'bg-[#c8ff00] text-[#11120f] font-semibold'
-                          : 'border border-[#d1d5c8] bg-white text-[#454839]'
-                      }`}
-                    >
-                      {isSelected ? <Check size={13} /> : <Plus size={13} />}
-                    </span>
+                  <div className="flex items-start gap-3">
+                    <input
+                      type="checkbox"
+                      checked={isSelected}
+                      disabled={isDisabled}
+                      onChange={() => toggleProjectSelection(proj.id)}
+                      aria-label={`Select ${proj.title}`}
+                      className="mt-0.5 h-4 w-4 shrink-0 rounded accent-[#c8ff00] cursor-pointer disabled:cursor-not-allowed"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="text-[14px] font-semibold break-words">
+                          {proj.title}
+                        </span>
+                        {isSelected && (
+                          <span className="shrink-0 font-mono text-[11px] font-semibold text-[#c8ff00]">
+                            #{orderIndex + 1}
+                          </span>
+                        )}
+                      </div>
+                      {proj.description && (
+                        <p
+                          className={`mt-1 text-[12px] leading-[18px] line-clamp-2 break-words ${
+                            isSelected ? 'text-[#e1e4cf]' : 'text-[#454839]'
+                          }`}
+                        >
+                          {proj.description}
+                        </p>
+                      )}
+                    </div>
                   </div>
+
                   <div
-                    className={`mt-2 flex flex-wrap items-center gap-2 text-[11px] ${
+                    className={`flex flex-wrap items-center justify-between gap-2 pl-7 text-[11px] ${
                       isSelected ? 'text-[#e1e4cf]' : 'text-[#454839]'
                     }`}
                   >
-                    <span>{proj.industry}</span>
-                    <span>·</span>
-                    <span>{formatStatusLabel(proj.status)}</span>
-                    {isSelected && (
-                      <span className="ml-auto font-mono text-[#c8ff00]">
-                        #{orderIndex + 1}
-                      </span>
-                    )}
+                    <span className="truncate">{proj.industry}</span>
+                    <Badge
+                      variant={isSelected ? 'lime' : 'neutral'}
+                      className="text-[10px]"
+                    >
+                      {formatStatusLabel(proj.status)}
+                    </Badge>
                   </div>
-                </button>
+                </label>
               )
             })}
           </div>
