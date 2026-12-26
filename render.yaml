@@ -23,6 +23,8 @@ services:
         value: openai/gpt-oss-20b
       - key: MONGODB_DATABASE
         value: startupgen_ai
+      - key: PYTHON_VERSION
+        value: "3.11.7"
       - key: MONGODB_URI
         sync: false
       - key: JWT_SECRET_KEY
