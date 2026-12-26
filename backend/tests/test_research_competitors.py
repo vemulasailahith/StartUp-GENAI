@@ -715,3 +715,96 @@ def test_openapi_includes_phase_8_and_existing_routes() -> None:
         "/api/v1/analysis/{project_id}/competitors",
     ):
         assert expected in paths
+
+
+def test_generate_market_research_uses_low_reasoning_and_expanded_token_budget() -> None:
+    from app.schemas.project import ProjectResponse
+    from app.services.ai_service import generate_market_research
+
+    project = ProjectResponse(
+        id=str(ObjectId()),
+        user_id=str(ObjectId()),
+        title="EcoBox",
+        description="Reusable zero-waste packaging marketplace for local food businesses.",
+        industry="CleanTech",
+        target_location="Bengaluru, India",
+        target_customers="Urban restaurants",
+        initial_budget=150000.0,
+        currency="INR",
+        status="draft",
+        created_at=datetime.now(UTC),
+        updated_at=datetime.now(UTC),
+    )
+    sources = _make_sources()
+    valid_ai = MarketResearchAIOutput.model_validate(_valid_research_ai_dict())
+
+    with patch(
+        "app.services.ai_service.ai_service.generate_structured_json",
+        return_value=(valid_ai, "openai/gpt-oss-20b"),
+    ) as mock_gen:
+        result, model_id = generate_market_research(project, sources)
+
+    assert model_id == "openai/gpt-oss-20b"
+    assert result.industry_overview == valid_ai.industry_overview
+    _, kwargs = mock_gen.call_args
+    assert kwargs["max_tokens"] == 3200
+    assert kwargs["reasoning_effort"] == "low"
+    assert kwargs["schema"] is MarketResearchAIOutput
+
+
+def test_market_research_accepts_empty_optional_cited_urls_and_rejects_empty_required_lists() -> None:
+    valid_without_citations = _valid_research_ai_dict(cited_source_urls=[])
+    parsed = MarketResearchAIOutput.model_validate(valid_without_citations)
+    assert parsed.cited_source_urls == []
+
+    with pytest.raises(ValidationError):
+        MarketResearchAIOutput.model_validate(_valid_research_ai_dict(market_trends=[]))
+
+    with pytest.raises(ValidationError):
+        MarketResearchAIOutput.model_validate(_valid_research_ai_dict(customer_personas=[]))
+
+
+def test_generate_competitor_analysis_uses_low_reasoning_and_expanded_token_budget() -> None:
+    from app.schemas.analysis import CompetitorAnalysisAIOutput
+    from app.schemas.project import ProjectResponse
+    from app.services.ai_service import generate_competitor_analysis
+
+    project = ProjectResponse(
+        id=str(ObjectId()),
+        user_id=str(ObjectId()),
+        title="PayLedger SMB",
+        description="Automated GST invoicing and digital bookkeeping software for Indian small businesses.",
+        industry="Accounting SaaS",
+        target_location="India",
+        target_customers="Small and medium businesses",
+        initial_budget=300000.0,
+        currency="INR",
+        status="draft",
+        created_at=datetime.now(UTC),
+        updated_at=datetime.now(UTC),
+    )
+    sources = _make_sources()
+    valid_ai = CompetitorAnalysisAIOutput.model_validate(_valid_competitor_ai_dict())
+
+    with patch(
+        "app.services.ai_service.ai_service.generate_structured_json",
+        return_value=(valid_ai, "openai/gpt-oss-20b"),
+    ) as mock_gen:
+        result, model_id = generate_competitor_analysis(project, sources)
+
+    assert model_id == "openai/gpt-oss-20b"
+    assert len(result.competitors) == 1
+    _, kwargs = mock_gen.call_args
+    assert kwargs["max_tokens"] == 3200
+    assert kwargs["reasoning_effort"] == "low"
+    assert kwargs["schema"] is CompetitorAnalysisAIOutput
+
+
+def test_competitor_analysis_schema_rejects_empty_competitors_and_invalid_urls() -> None:
+    with pytest.raises(ValidationError):
+        CompetitorAnalysisAIOutput.model_validate(_valid_competitor_ai_dict(competitors=[]))
+
+    bad_comp = _valid_competitor_ai_dict()
+    bad_comp["competitors"][0]["source_urls"] = []
+    with pytest.raises(ValidationError):
+        CompetitorAnalysisAIOutput.model_validate(bad_comp)

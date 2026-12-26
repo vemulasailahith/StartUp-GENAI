@@ -564,7 +564,8 @@ def build_market_research_prompts(
         "- Do NOT invent statistics, citations, URLs, or facts not present in the sources.\n"
         "- Clearly separate retrieved facts from AI interpretations and assumptions.\n"
         "- Every entry in `cited_source_urls` MUST be copied verbatim from the provided "
-        "source URLs.\n\n"
+        "source URLs.\n"
+        "- Keep every string and list item concise (1-2 sentences) so the complete JSON fits cleanly.\n\n"
         "Required JSON keys:\n"
         '- "industry_overview": string\n'
         '- "target_market_and_segments": array of 1-10 strings\n'
@@ -603,7 +604,11 @@ def build_competitor_analysis_prompts(
         "- NEVER invent competitor names, features, statistics, or URLs.\n"
         "- Every competitor's `source_urls` array MUST contain at least one URL copied "
         "verbatim from the provided sources supporting that competitor.\n"
-        "- Clearly separate retrieved facts from AI interpretations and assumptions.\n\n"
+        "- Clearly separate retrieved facts from AI interpretations and assumptions.\n"
+        "- Every required array MUST be non-empty (include at least 1 concise item in "
+        "`retrieved_facts`, `ai_interpretations`, `assumptions_and_limitations`, "
+        "`differentiation_opportunities`, and `recommendations`).\n"
+        "- Keep descriptions concise (up to 5 competitors, 1-2 sentences each).\n\n"
         "Required JSON keys:\n"
         '- "competitors": array of 1-10 objects {"name", "product_or_service", "target_customers", "main_features": [...], "strengths": [...], "weaknesses": [...], "source_urls": [...]}\n'
         '- "competitive_comparison": string\n'
@@ -644,7 +649,8 @@ def generate_market_research(
         system_prompt=system_prompt,
         user_prompt=user_prompt,
         schema=MarketResearchAIOutput,
-        max_tokens=2000,
+        max_tokens=3200,
+        reasoning_effort="low",
     )
 
 
@@ -658,7 +664,8 @@ def generate_competitor_analysis(
         system_prompt=system_prompt,
         user_prompt=user_prompt,
         schema=CompetitorAnalysisAIOutput,
-        max_tokens=2000,
+        max_tokens=3200,
+        reasoning_effort="low",
     )
 
 
