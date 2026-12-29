@@ -25,7 +25,7 @@ from app.schemas.finance import (
     FinancialInputsSnapshot,
     FinancialScenario,
 )
-from app.services.ai_service import generate_business_plan
+from app.services.ai_service import AIMalformedResponseError, generate_business_plan
 from app.services.analysis_service import (
     ReportNotFoundError,
     _find_latest_report_doc,
@@ -233,6 +233,70 @@ def _serialize_business_plan_report(doc: dict[str, Any]) -> BusinessPlanResponse
     )
 
 
+def _resolve_and_validate_citations(
+    sections: BusinessPlanAIOutput,
+    research_sources: list[SourceReference],
+) -> tuple[list[str], list[str]]:
+    """Resolve verified source IDs and validate cited URLs strictly.
+
+    Returns ``(verified_source_ids, verified_urls)`` deduplicated in order.
+    Raises ``AIMalformedResponseError`` if any source ID or URL is unverified.
+    """
+    id_to_url: dict[str, str] = {}
+    url_by_norm: dict[str, str] = {}
+    id_by_norm: dict[str, str] = {}
+    for idx, src in enumerate(research_sources, start=1):
+        sid = f"S{idx}"
+        norm = normalize_url(src.url)
+        id_to_url[sid] = src.url
+        url_by_norm[norm] = src.url
+        id_by_norm[norm] = sid
+
+    resolved_ids: list[str] = []
+    resolved_urls: list[str] = []
+    seen_norm: set[str] = set()
+    rejected_count = 0
+
+    for raw_id in sections.cited_source_ids:
+        sid = raw_id.strip().upper()
+        if sid not in id_to_url:
+            rejected_count += 1
+            continue
+        url = id_to_url[sid]
+        norm = normalize_url(url)
+        if norm not in seen_norm:
+            seen_norm.add(norm)
+            resolved_ids.append(sid)
+            resolved_urls.append(url)
+
+    allowed_urls = set(url_by_norm.keys())
+    for raw_url in sections.cited_source_urls:
+        norm = normalize_url(raw_url)
+        if norm not in allowed_urls:
+            rejected_count += 1
+            continue
+        if norm not in seen_norm:
+            seen_norm.add(norm)
+            resolved_ids.append(id_by_norm[norm])
+            resolved_urls.append(url_by_norm[norm])
+
+    if rejected_count:
+        logger.warning(
+            "Business plan cited unverified sources (verified=%d, rejected=%d, available=%d).",
+            len(resolved_urls),
+            rejected_count,
+            len(research_sources),
+        )
+        raise AIMalformedResponseError("AI response cited unverified source URLs.")
+
+    logger.info(
+        "Business plan citations verified (verified=%d, rejected=0, available=%d).",
+        len(resolved_urls),
+        len(research_sources),
+    )
+    return resolved_ids, resolved_urls
+
+
 def run_business_plan(
     owner_id: str,
     project_id: str,
@@ -281,20 +345,14 @@ def run_business_plan(
         missing_reports=missing,
     )
 
-    allowed_urls = {normalize_url(src.url) for src in research_sources}
-    rejected_count = sum(
-        1 for url in sections.cited_source_urls if normalize_url(url) not in allowed_urls
+    verified_ids, verified_urls = _resolve_and_validate_citations(
+        sections, research_sources
     )
-    if rejected_count:
-        logger.warning(
-            "Business plan cited unverified source URLs (rejected=%d, allowed=%d).",
-            rejected_count,
-            len(allowed_urls),
-        )
-    _validate_cited_urls(
-        sections.cited_source_urls,
-        allowed_urls,
-        "AI response cited unverified source URLs.",
+    sections = sections.model_copy(
+        update={
+            "cited_source_ids": verified_ids,
+            "cited_source_urls": verified_urls,
+        }
     )
 
     stored_payload: dict[str, Any] = {

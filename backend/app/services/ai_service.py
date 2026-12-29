@@ -987,8 +987,11 @@ def build_business_plan_prompts(
         "- Reference ONLY financial numbers from `financial_plan` if provided; "
         "if marked NOT PROVIDED, explicitly state in `financial_estimates_narrative` "
         "that financial estimates have not yet been calculated.\n"
-        "- Every URL in `cited_source_urls` MUST be copied verbatim from the "
-        "provided source URL list. If no sources are provided, return [].\n"
+        "- Cite verified sources using `cited_source_ids` (e.g., [\"S1\", \"S2\"]) "
+        "copied ONLY from the verified source list below. Do NOT invent, guess, "
+        "or reconstruct URLs or source IDs. Leave `cited_source_urls` as [] "
+        "(the backend maps verified IDs to exact URLs). If no verified source "
+        "supports a claim, omit the citation and mark it as an assumption.\n"
         "- Clearly distinguish retrieved research findings from AI suggestions "
         "and assumptions.\n\n"
         "Required JSON keys:\n"
@@ -1007,13 +1010,17 @@ def build_business_plan_prompts(
         '- "research_findings": array of 0-12 strings (only from provided sources)\n'
         '- "ai_suggestions": array of 1-12 strings\n'
         '- "assumptions_and_limitations": array of 1-12 strings\n'
-        '- "cited_source_urls": array of URLs copied verbatim from available sources'
+        '- "cited_source_ids": array of verified source IDs (e.g., ["S1"]) or [] if none\n'
+        '- "cited_source_urls": array of [] (backend populates verified URLs from cited_source_ids)'
     )
 
     source_lines = (
-        "\n".join(f"- {s.title}: {s.url}" for s in available_sources)
+        "\n".join(
+            f"- [S{idx}] {s.title}: {s.url}"
+            for idx, s in enumerate(available_sources, start=1)
+        )
         if available_sources
-        else "NONE (return cited_source_urls as [])"
+        else "NONE (return empty citation arrays)"
     )
     missing_line = ", ".join(missing_reports) if missing_reports else "None"
 
@@ -1022,7 +1029,7 @@ def build_business_plan_prompts(
         + _format_project_context(project)
         + f"\nMissing upstream reports: {missing_line}\n"
         + f"\nSaved upstream report context (compact):\n{json.dumps(upstream_context, ensure_ascii=False)}\n"
-        + f"\nAvailable source URLs for citation:\n{source_lines}"
+        + f"\nVerified research sources (cite ONLY these source IDs):\n{source_lines}"
     )
     return system_prompt, user_prompt
 

@@ -1,6 +1,7 @@
 import logging
 from datetime import UTC, datetime
 from typing import Any
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import httpx
 
@@ -59,8 +60,45 @@ def _is_placeholder_key(api_key: str) -> bool:
 
 
 def normalize_url(url: str) -> str:
-    """Normalize a URL for exact comparison against retrieved source URLs."""
-    return url.strip().rstrip("/")
+    """Normalize a URL conservatively for reliable comparison against verified sources.
+
+    - Lowercases scheme and host.
+    - Drops default ports (:80 for http, :443 for https) and URL fragments.
+    - Strips trailing slashes from the path.
+    - Preserves query parameters (sorted deterministically) so distinct pages
+      differing only by query parameters remain distinct.
+    """
+    raw = url.strip()
+    if not raw:
+        return ""
+    try:
+        parts = urlsplit(raw)
+    except ValueError:
+        return raw.rstrip("/")
+
+    scheme = parts.scheme.lower()
+    if scheme not in ("http", "https") or not parts.netloc:
+        return raw.rstrip("/")
+
+    hostname = (parts.hostname or "").lower()
+    try:
+        port = parts.port
+    except ValueError:
+        port = None
+    if port is not None and not (
+        (scheme == "http" and port == 80) or (scheme == "https" and port == 443)
+    ):
+        netloc = f"{hostname}:{port}"
+    else:
+        netloc = hostname
+
+    path = parts.path.rstrip("/")
+    query = (
+        urlencode(sorted(parse_qsl(parts.query, keep_blank_values=True)))
+        if parts.query
+        else ""
+    )
+    return urlunsplit((scheme, netloc, path, query, ""))
 
 
 def _is_http_url(url: str) -> bool:

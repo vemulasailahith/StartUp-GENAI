@@ -53,6 +53,7 @@ class BusinessPlanAIOutput(BaseModel):
     research_findings: list[str] = Field(default_factory=list, max_length=12)
     ai_suggestions: list[str] = Field(min_length=1, max_length=12)
     assumptions_and_limitations: list[str] = Field(min_length=1, max_length=12)
+    cited_source_ids: list[str] = Field(default_factory=list, max_length=25)
     cited_source_urls: list[str] = Field(default_factory=list, max_length=25)
 
     @field_validator(
@@ -78,6 +79,7 @@ class BusinessPlanAIOutput(BaseModel):
         "research_findings",
         "ai_suggestions",
         "assumptions_and_limitations",
+        "cited_source_ids",
         "cited_source_urls",
         mode="before",
     )

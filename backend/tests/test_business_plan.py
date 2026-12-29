@@ -968,3 +968,127 @@ def test_generate_structured_json_logs_safe_diagnostics_on_parse_and_validation_
     assert "problem_statement" in log_text
     assert "Only one field" not in log_text
     assert TEST_GROQ_KEY not in log_text
+
+
+def _make_source(url: str, title: str = "Source") -> Any:
+    from app.schemas.analysis import SourceReference
+
+    return SourceReference(
+        title=title,
+        url=url,
+        snippet="Verified snippet.",
+        source="example.com",
+        retrieved_at=datetime.now(UTC),
+    )
+
+
+def test_citation_resolution_exact_trailing_slash_query_and_dedupe() -> None:
+    from app.services.business_plan_service import _resolve_and_validate_citations
+
+    sources = [
+        _make_source("https://example.com/research/a", "A"),
+        _make_source("https://example.com/research/b/?b=2&a=1", "B"),
+    ]
+    sections = BusinessPlanAIOutput.model_validate(
+        _valid_business_plan_output(
+            cited_source_ids=[],
+            cited_source_urls=[
+                "https://example.com/research/a",
+                "https://example.com/research/a/",
+                "HTTPS://EXAMPLE.COM/research/b?a=1&b=2#section",
+            ],
+        )
+    )
+    ids, urls = _resolve_and_validate_citations(sections, sources)
+    assert ids == ["S1", "S2"]
+    assert urls == [
+        "https://example.com/research/a",
+        "https://example.com/research/b/?b=2&a=1",
+    ]
+
+
+def test_citation_resolution_rejects_different_query_params_and_unknown_url() -> None:
+    from app.services.business_plan_service import _resolve_and_validate_citations
+
+    sources = [_make_source("https://example.com/page?id=1", "Page 1")]
+
+    bad_query = BusinessPlanAIOutput.model_validate(
+        _valid_business_plan_output(cited_source_urls=["https://example.com/page?id=2"])
+    )
+    with pytest.raises(AIMalformedResponseError):
+        _resolve_and_validate_citations(bad_query, sources)
+
+    unknown = BusinessPlanAIOutput.model_validate(
+        _valid_business_plan_output(cited_source_urls=["https://unknown.example.com/x"])
+    )
+    with pytest.raises(AIMalformedResponseError):
+        _resolve_and_validate_citations(unknown, sources)
+
+
+def test_citation_resolution_source_ids_multiple_empty_and_missing() -> None:
+    from app.services.business_plan_service import _resolve_and_validate_citations
+
+    sources = [
+        _make_source("https://example.com/one", "One"),
+        _make_source("https://example.com/two", "Two"),
+    ]
+
+    # Source ID mapping with duplicate ID
+    by_id = BusinessPlanAIOutput.model_validate(
+        _valid_business_plan_output(cited_source_ids=["S1", "s2", "S1"], cited_source_urls=[])
+    )
+    ids, urls = _resolve_and_validate_citations(by_id, sources)
+    assert ids == ["S1", "S2"]
+    assert urls == ["https://example.com/one", "https://example.com/two"]
+
+    # Unknown source ID rejected
+    bad_id = BusinessPlanAIOutput.model_validate(
+        _valid_business_plan_output(cited_source_ids=["S99"])
+    )
+    with pytest.raises(AIMalformedResponseError):
+        _resolve_and_validate_citations(bad_id, sources)
+
+    # Missing citations allowed
+    empty_citations = BusinessPlanAIOutput.model_validate(
+        _valid_business_plan_output(cited_source_ids=[], cited_source_urls=[])
+    )
+    assert _resolve_and_validate_citations(empty_citations, sources) == ([], [])
+
+    # Empty research results: empty citations pass, any ID/URL fails
+    assert _resolve_and_validate_citations(empty_citations, []) == ([], [])
+    with pytest.raises(AIMalformedResponseError):
+        _resolve_and_validate_citations(
+            BusinessPlanAIOutput.model_validate(_valid_business_plan_output(cited_source_ids=["S1"])),
+            [],
+        )
+
+
+def test_business_plan_prompt_includes_source_ids() -> None:
+    project_dict = _make_project(str(ObjectId()))
+    project = ProjectResponse(
+        id=str(project_dict["_id"]),
+        user_id=project_dict["user_id"],
+        title=project_dict["title"],
+        description=project_dict["description"],
+        industry=project_dict["industry"],
+        target_location=project_dict["target_location"],
+        target_customers=project_dict["target_customers"],
+        initial_budget=project_dict["initial_budget"],
+        currency=project_dict["currency"],
+        status=project_dict["status"],
+        created_at=project_dict["created_at"],
+        updated_at=project_dict["updated_at"],
+    )
+    sources = [
+        _make_source("https://example.com/one", "Source One"),
+        _make_source("https://example.com/two", "Source Two"),
+    ]
+    sys_p, user_p = build_business_plan_prompts(
+        project=project,
+        upstream_context={},
+        available_sources=sources,
+        missing_reports=[],
+    )
+    assert "cited_source_ids" in sys_p
+    assert "[S1] Source One: https://example.com/one" in user_p
+    assert "[S2] Source Two: https://example.com/two" in user_p
