@@ -1011,7 +1011,8 @@ def generate_business_plan(
         system_prompt=system_prompt,
         user_prompt=user_prompt,
         schema=BusinessPlanAIOutput,
-        max_tokens=3000,
+        max_tokens=4000,
+        reasoning_effort="low",
         operation="business_plan",
     )
 
