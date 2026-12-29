@@ -868,3 +868,103 @@ def test_openapi_includes_business_plan_route() -> None:
     openapi = client.get("/openapi.json")
     assert openapi.status_code == 200
     assert "/api/v1/business-plan/{project_id}" in openapi.json()["paths"]
+
+
+def test_generate_business_plan_sets_low_reasoning_and_4000_tokens() -> None:
+    project_dict = _make_project(str(ObjectId()))
+    project = ProjectResponse(
+        id=str(project_dict["_id"]),
+        user_id=project_dict["user_id"],
+        title=project_dict["title"],
+        description=project_dict["description"],
+        industry=project_dict["industry"],
+        target_location=project_dict["target_location"],
+        target_customers=project_dict["target_customers"],
+        initial_budget=project_dict["initial_budget"],
+        currency=project_dict["currency"],
+        status=project_dict["status"],
+        created_at=project_dict["created_at"],
+        updated_at=project_dict["updated_at"],
+    )
+    with patch("app.services.ai_service.ai_service.generate_structured_json") as mock_gen:
+        mock_gen.return_value = (
+            BusinessPlanAIOutput.model_validate(_valid_business_plan_output()),
+            "openai/gpt-oss-20b",
+        )
+        generate_business_plan(
+            project=project,
+            upstream_context={},
+            available_sources=[],
+            missing_reports=[],
+        )
+        kwargs = mock_gen.call_args.kwargs
+        assert kwargs["max_tokens"] == 4000
+        assert kwargs["reasoning_effort"] == "low"
+        assert kwargs["operation"] == "business_plan"
+
+
+def test_extract_json_object_handles_fenced_json_with_surrounding_text() -> None:
+    from app.services.ai_service import extract_json_object
+
+    payload = _valid_business_plan_output()
+    raw = (
+        "Here is your generated business plan:\n"
+        f"```json\n{json.dumps(payload)}\n```\n"
+        "Hope this helps!"
+    )
+    parsed = extract_json_object(raw)
+    validated = BusinessPlanAIOutput.model_validate(parsed)
+    assert validated.executive_summary == payload["executive_summary"]
+
+
+def test_generate_structured_json_logs_safe_diagnostics_on_parse_and_validation_error(
+    caplog,
+) -> None:
+    from app.services.ai_service import AIService
+
+    svc = AIService()
+    truncated_env = {
+        "choices": [{"finish_reason": "length", "message": {"content": '{"executive_summary": "cut off'}}],
+        "usage": {"completion_tokens": 3000, "completion_tokens_details": {"reasoning_tokens": 2800}},
+    }
+    with (
+        patch("app.services.ai_service.get_settings", return_value=_test_settings()),
+        patch.object(svc, "_request_completion", return_value=truncated_env),
+        caplog.at_level("WARNING", logger="startupgen.ai"),
+    ):
+        with pytest.raises(AIMalformedResponseError):
+            svc.generate_structured_json(
+                system_prompt="sys",
+                user_prompt="secret user prompt should not log",
+                schema=BusinessPlanAIOutput,
+                operation="business_plan",
+            )
+    log_text = caplog.text
+    assert "operation=business_plan" in log_text
+    assert "finish_reason=length" in log_text
+    assert "reasoning_tokens=2800" in log_text
+    assert "secret user prompt should not log" not in log_text
+    assert TEST_GROQ_KEY not in log_text
+
+    caplog.clear()
+    invalid_schema_env = {
+        "choices": [{"finish_reason": "stop", "message": {"content": json.dumps({"executive_summary": "Only one field"})}}],
+        "usage": {"completion_tokens": 20},
+    }
+    with (
+        patch("app.services.ai_service.get_settings", return_value=_test_settings()),
+        patch.object(svc, "_request_completion", return_value=invalid_schema_env),
+        caplog.at_level("WARNING", logger="startupgen.ai"),
+    ):
+        with pytest.raises(AIMalformedResponseError):
+            svc.generate_structured_json(
+                system_prompt="sys",
+                user_prompt="secret user prompt should not log",
+                schema=BusinessPlanAIOutput,
+                operation="business_plan",
+            )
+    log_text = caplog.text
+    assert "operation=business_plan" in log_text
+    assert "problem_statement" in log_text
+    assert "Only one field" not in log_text
+    assert TEST_GROQ_KEY not in log_text

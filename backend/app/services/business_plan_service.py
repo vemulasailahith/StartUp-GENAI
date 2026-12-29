@@ -1,3 +1,4 @@
+import logging
 from datetime import datetime
 from typing import Any
 
@@ -33,6 +34,8 @@ from app.services.analysis_service import (
 )
 from app.services.project_service import get_project
 from app.services.research_service import normalize_url
+
+logger = logging.getLogger("startupgen.business_plan")
 
 UPSTREAM_REPORT_TYPES: tuple[str, ...] = (
     REPORT_TYPE_IDEA_ANALYSIS,
@@ -279,6 +282,15 @@ def run_business_plan(
     )
 
     allowed_urls = {normalize_url(src.url) for src in research_sources}
+    rejected_count = sum(
+        1 for url in sections.cited_source_urls if normalize_url(url) not in allowed_urls
+    )
+    if rejected_count:
+        logger.warning(
+            "Business plan cited unverified source URLs (rejected=%d, allowed=%d).",
+            rejected_count,
+            len(allowed_urls),
+        )
     _validate_cited_urls(
         sections.cited_source_urls,
         allowed_urls,

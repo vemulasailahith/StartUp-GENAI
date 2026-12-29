@@ -38,7 +38,7 @@ logger = logging.getLogger("startupgen.ai")
 T = TypeVar("T", bound=BaseModel)
 
 _THINK_BLOCK_RE = re.compile(r"<think>.*?</think>", re.IGNORECASE | re.DOTALL)
-_CODE_FENCE_RE = re.compile(r"^\s*```(?:json)?\s*(.*?)\s*```\s*$", re.DOTALL)
+_CODE_FENCE_RE = re.compile(r"```(?:json)?\s*(.*?)\s*```", re.IGNORECASE | re.DOTALL)
 _TRANSIENT_STATUS_CODES: frozenset[int] = frozenset({429, 502, 503, 504})
 _MAX_RETRY_AFTER_SECONDS = 10.0
 
@@ -137,7 +137,7 @@ def extract_json_object(raw_text: str) -> dict[str, Any]:
         raise AIMalformedResponseError("AI response was empty.")
 
     cleaned = _THINK_BLOCK_RE.sub("", raw_text).strip()
-    fence_match = _CODE_FENCE_RE.match(cleaned)
+    fence_match = _CODE_FENCE_RE.search(cleaned)
     if fence_match:
         cleaned = fence_match.group(1).strip()
 
@@ -575,15 +575,49 @@ class AIService:
             model_id=model_id,
             operation=operation,
         )
-        raw_text = self._extract_message_text(envelope)
-        parsed_dict = extract_json_object(raw_text)
+        choices = envelope.get("choices") or []
+        first_choice = choices[0] if choices and isinstance(choices[0], dict) else {}
+        finish_reason = first_choice.get("finish_reason")
+        usage = envelope.get("usage") if isinstance(envelope.get("usage"), dict) else {}
+        completion_tokens = usage.get("completion_tokens")
+        details = usage.get("completion_tokens_details")
+        reasoning_tokens = (
+            details.get("reasoning_tokens") if isinstance(details, dict) else None
+        )
+
+        try:
+            raw_text = self._extract_message_text(envelope)
+            parsed_dict = extract_json_object(raw_text)
+        except AIMalformedResponseError:
+            logger.warning(
+                "AI response parse failed (operation=%s, model=%s, finish_reason=%s, "
+                "completion_tokens=%s, reasoning_tokens=%s).",
+                operation,
+                model_id,
+                finish_reason,
+                completion_tokens,
+                reasoning_tokens,
+            )
+            raise
 
         try:
             validated = schema.model_validate(parsed_dict)
         except ValidationError as exc:
+            error_summary = [
+                {
+                    "loc": ".".join(str(part) for part in err.get("loc", ())),
+                    "type": err.get("type"),
+                }
+                for err in exc.errors()[:10]
+            ]
             logger.warning(
-                "AI response failed schema validation (errors=%d).",
+                "AI response failed schema validation (operation=%s, model=%s, "
+                "finish_reason=%s, errors=%d, fields=%s).",
+                operation,
+                model_id,
+                finish_reason,
                 len(exc.errors()),
+                error_summary,
             )
             raise AIMalformedResponseError(
                 "AI response did not match the expected structure."
